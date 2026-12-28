@@ -125,6 +125,45 @@
     }
    },
    "label": "受控測試輸入"
+  },
+  {
+   "id": "EVT-TEST-0002",
+   "version": 2,
+   "title": "主要客戶改採訂閱／服務化採購（受控測試，A 級客戶書面文件）",
+   "summary": "受控測試輸入（非真實事件，沿用 PR #29 已測情境）：主要品牌客戶以書面通知，自 2027 年 7 月起部分電子模組改為依使用量或月費的訂閱制採購。",
+   "source": {
+    "kind": "controlled_test_input",
+    "name": "EKO 受控測試輸入（PR #29 SUB 情境）",
+    "url": null
+   },
+   "published_at": "2026-12-29T02:40:00+08:00",
+   "effective_at": "2027-07-01",
+   "event_type": "customer_procurement",
+   "event_subtype": "subscription_pricing",
+   "scope": {
+    "industries": [
+     "subassembly"
+    ],
+    "regions": [
+     "TW"
+    ],
+    "customer_relation": "主要客戶"
+   },
+   "evidence_status": "verified_document",
+   "eko_signal": {
+    "key": "revenue",
+    "value": {
+     "on": true,
+     "text": "[EV-6db35986d8 v2] 主要客戶改採訂閱／服務化採購（合成）",
+     "source": "doc",
+     "criteria": [],
+     "key": true,
+     "ip": false,
+     "sca": false
+    }
+   },
+   "label": "固定資料：PR #29 合成案例",
+   "revision_note": "v2 只修正訊號格式：v1 的結構性判準 structural、target 不是引擎定義的代碼（引擎回 HTTP 500）。v2 先留空；應對應 multi／persist／competitor／standard 哪幾項，待 Howard 確認。事件內容與 v1 相同。"
   }
  ]
 }
