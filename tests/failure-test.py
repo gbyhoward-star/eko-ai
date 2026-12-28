@@ -8,7 +8,7 @@ SF = 'data/eko-notices.json'; h = lambda f: hashlib.sha256(open(f, 'rb').read())
 # 先建立「已發布」狀態：跑一次正常排程
 open(SF, 'w').write('{}'); subprocess.run(['node', 'scripts/eko-worker.mjs'], env=ENV, capture_output=True, check=True)
 PUB = json.load(open(SF)); PUBTXT = json.dumps(PUB); N = len(PUB['notices']); print('已發布狀態：通知', N, '則', [n['id'] for n in PUB['notices']])
-ROUTES = {'/ok': (200, PUBTXT), '/500': (500, 'error'), '/empty': (200, '{}'), '/404': (404, 'not found')}
+ROUTES = {'/ok': (200, PUBTXT), '/500': (500, 'error'), '/empty': (200, '{}'), '/404': (404, 'not found'), '/placeholder': (200, '{"note":"佔位"}'), '/nots': (200, json.dumps({'notices': PUB['notices']}))}
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         c, b = ROUTES.get(self.path.split('?')[0], (404, '')); self.send_response(c); self.end_headers(); self.wfile.write(b.encode())
@@ -28,6 +28,9 @@ srv_port_dead = dict(ENV, STATE_URL='http://127.0.0.1:9955/x'); open('/tmp/o2.js
 r = subprocess.run(['bash', 'scripts/fetch-state.sh', '/tmp/o2.json'], env=srv_port_dead, capture_output=True, text=True); check('連不上 → 停止，不覆蓋', r.returncode != 0 and open('/tmp/o2.json').read() == 'PREVIOUS-LOCAL-FILE', r.stdout.strip())
 rc, msg, out = fetch('/404'); check('404 但未要求首次初始化 → 停止，不覆蓋', rc != 0 and out == 'PREVIOUS-LOCAL-FILE', msg)
 rc, msg, out = fetch('/404', init='1'); check('404 且明確首次初始化 → 從空狀態開始', rc == 0 and out.strip() == '{}', msg)
+rc, msg, out = fetch('/placeholder'); check('空白佔位檔但未要求初始化 → 停止', rc != 0 and out == 'PREVIOUS-LOCAL-FILE', msg)
+rc, msg, out = fetch('/placeholder', init='1'); check('空白佔位檔且明確首次初始化 → 從空狀態開始', rc == 0 and out.strip() == '{}', msg)
+rc, msg, out = fetch('/nots', init='1'); check('有通知但缺 updated_at，即使要求初始化 → 停止，不清空', rc != 0 and out == 'PREVIOUS-LOCAL-FILE', msg)
 rc, msg, out = fetch('/ok'); check('200 → 取回已發布狀態', rc == 0 and len(json.loads(out)['notices']) == N, msg)
 print('== 處理時讀取失敗（狀態檔為已發布內容）')
 open(SF, 'w').write(PUBTXT); before = h(SF); shutil.copy('eko-events.json', '/tmp/ev.bak'); shutil.copy('data/test-firms.json', '/tmp/fx.bak')
