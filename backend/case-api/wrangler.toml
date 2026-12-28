@@ -5,6 +5,9 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 
 [vars]
-ALLOWED_ORIGINS = "https://gbyhoward-star.github.io"
+ALLOWED_ORIGINS = "https://gbyhoward-star.github.io,https://huhu911-hub.github.io"
 ALLOWED_LOGINS = "gbyhoward-star"
 DATA_REPO = "gbyhoward-star/eko-ai-data"
+# 沿用現行 EKO 會員登入：EKO 會員服務的身分確認端點（待 Maggie 提供；未設定時 /auth/eko 回 501）
+EKO_ACCOUNT_VERIFY_URL = ""
+EKO_ALLOWED_EMAILS = ""

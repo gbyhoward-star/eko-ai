@@ -52,6 +52,19 @@ function cleanSt(st) {   // 只收問卷欄位；引擎輸入由後端用 case-c
   for (const k of ['kwh', 'self', 'ppa', 'rec', 'recFrom']) o.power[k] = String((s.power || {})[k] || '').slice(0, 40);
   return o;
 }
+function cleanIntake(it) {   // 現行 EKO 頁面送出的引擎輸入（pwEngine 後）：只做大小、型別與欄位檢查，不改內容（與頁面報告同一份輸入）
+  if (!it || typeof it !== 'object' || Array.isArray(it)) return null; const t = JSON.stringify(it); if (t.length > 300000) return null;
+  const o = JSON.parse(t); delete o.eko_alerts; delete o.eko_case; delete o.contact; delete o.consent;
+  if (!o.profile || typeof o.profile !== 'object' || !o.answers || typeof o.answers !== 'object') return null; return o;
+}
+const pageMeta = (p) => p && typeof p === 'object' ? { at: String(p.at || '').slice(0, 40), inputs_hash: String(p.inputs_hash || '').slice(0, 128), direction: String(p.direction || '').slice(0, 120), version: String(p.version || '').slice(0, 40) } : null;
+async function answerDoc(body, id, rev, me) {
+  const at = new Date().toISOString();
+  if (body && body.intake) { const it = cleanIntake(body.intake); if (!it) return { err: '引擎輸入格式不符' }; const miss = []; if (!it.profile.name) miss.push('公司名稱'); if (!it.profile.industry) miss.push('產業'); if (miss.length) return { err: '還需要：' + miss.join('、') };
+    return { name: it.profile.name, doc: { case_id: id, rev, submitted_at: at, by: me, source: 'eko-page', st: null, intake: it, page: pageMeta(body.page), note: '虛構測試資料（TEST-ONLY）' } }; }
+  const st = cleanSt(body && body.st), miss = validSt(st); if (miss.length) return { err: '還需要：' + miss.join('、') };
+  return { name: st.profile.name, doc: { case_id: id, rev, submitted_at: at, by: me, source: 'eko-ai-test', st, intake: CORE.intakeOf(st), note: '虛構測試資料（TEST-ONLY）' } };
+}
 function validSt(o) { const miss = []; if (!o.profile.name) miss.push('公司名稱'); if (!o.profile.industry) miss.push('產業'); if (!o.profile.focus) miss.push('主要競爭方式'); if (!o.goals.ipPrimary) miss.push('最優先的創新成果'); return miss; }
 
 export async function handle(req, env) {
@@ -84,24 +97,34 @@ export async function handle(req, env) {
       else back.hash = 's=' + (await seal(env, { l: login, exp: Math.floor(Date.now() / 1000) + SESSION_TTL, k: 'session' }));
       return new Response(null, { status: 302, headers: { location: back.toString(), 'cache-control': 'no-store', 'set-cookie': clear } });
     }
+    if (u.pathname === '/auth/eko' && req.method === 'POST') {
+      // 沿用現行 EKO 會員登入：頁面送來 EKO 會員 token，後端向 EKO 會員服務確認身分（EKO_ACCOUNT_VERIFY_URL），通過才發本後端的短期工作階段
+      if (!env.EKO_ACCOUNT_VERIFY_URL) return J(h, { error: 'EKO 會員登入尚未開通（缺 EKO_ACCOUNT_VERIFY_URL）' }, 501);
+      const b = await req.json().catch(() => null), tok = String((b && b.token) || ''); if (!tok || tok.length > 4096) return J(h, { error: '缺少 EKO 會員登入' }, 400);
+      let vj = null; try { const vr = await fetch(env.EKO_ACCOUNT_VERIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ token: tok }) }); vj = vr.ok ? await vr.json() : null; } catch (_) { vj = null; }
+      const email = String((vj && vj.status === 'ok' && (vj.email || (vj.account && vj.account.email))) || '').toLowerCase();
+      if (!email) return J(h, { error: 'EKO 會員登入無效或已逾時，請重新登入' }, 401);
+      if (!list(env.EKO_ALLOWED_EMAILS).map((x) => x.toLowerCase()).includes(email)) return J(h, { error: '此 EKO 帳號沒有測試權限' }, 403);
+      const exp = Math.floor(Date.now() / 1000) + SESSION_TTL; return J(h, { session: await seal(env, { l: 'eko:' + email, exp, k: 'session' }), login: email, exp });
+    }
     if (!u.pathname.startsWith('/api/')) return J(h, { error: 'not found' }, 404);
     const ses = await open(env, (req.headers.get('authorization') || '').replace(/^Bearer /, ''));
     if (!ses || ses.k !== 'session') return J(h, { error: '尚未登入或工作階段已逾時' }, 401);
     const me = ses.l, body = req.method === 'POST' ? await req.json().catch(() => null) : null;
     if (u.pathname === '/api/me') return J(h, { login: me, exp: ses.exp });
+    if (u.pathname === '/api/templates') return J(h, { templates: TPL.map((t) => ({ id: t.id, title: t.title, summary: t.summary, scope: t.scope, evidence_status: t.evidence_status, source: t.source })) });
     if (u.pathname === '/api/cases' && req.method === 'GET') {
       const ds = (await R.list('cases')).filter((x) => x.type === 'dir' && ID_RE.test(x.name)).map((x) => x.name).sort().reverse().slice(0, 40), mine = [];
       for (const id of ds) { const o = await R.read('cases/' + id + '/owner.json'); if (o && o.owner === me) mine.push({ id, created_at: o.created_at, name: o.name }); if (mine.length >= 12) break; }
       return J(h, { cases: mine });
     }
     if (u.pathname === '/api/cases' && req.method === 'POST') {
-      const st = cleanSt(body && body.st), miss = validSt(st); if (miss.length) return J(h, { error: '還需要：' + miss.join('、') }, 400);
-      const id = newId(), at = new Date().toISOString();
-      await R.create('cases/' + id + '/owner.json', { case_id: id, owner: me, created_at: at, name: st.profile.name }, id + '：建立個案');
-      await R.create('cases/' + id + '/answers/r1.json', { case_id: id, rev: 1, submitted_at: at, by: me, st, intake: CORE.intakeOf(st), note: '虛構測試資料（TEST-ONLY）' }, id + '：第 1 版答案');
+      const id = newId(), A = await answerDoc(body, id, 1, me); if (A.err) return J(h, { error: A.err }, 400);
+      await R.create('cases/' + id + '/owner.json', { case_id: id, owner: me, created_at: A.doc.submitted_at, name: A.name }, id + '：建立個案');
+      await R.create('cases/' + id + '/answers/r1.json', A.doc, id + '：第 1 版答案');
       return J(h, { id, rev: 1 }, 201);
     }
-    const m = u.pathname.match(/^\/api\/cases\/([^/]+)(\/answers|\/events|\/baseline\/(\d+))?$/); if (!m || !ID_RE.test(m[1])) return J(h, { error: 'not found' }, 404);
+    const m = u.pathname.match(/^\/api\/cases\/([^/]+)(\/answers|\/events|\/baseline\/(\d+)|\/reeval\/([A-Za-z0-9_-]{3,60}))?$/); if (!m || !ID_RE.test(m[1])) return J(h, { error: 'not found' }, 404);
     const id = m[1], own = await R.read('cases/' + id + '/owner.json');
     if (!own) return J(h, { error: '找不到個案' }, 404); if (own.owner !== me) return J(h, { error: '沒有這個個案的權限' }, 403);
     if (!m[2] && req.method === 'GET') {
@@ -109,11 +132,11 @@ export async function handle(req, env) {
       const revs = revsOf(ans), last = revs.length ? await R.read('cases/' + id + '/answers/r' + revs[revs.length - 1] + '.json') : null;
       return J(h, { id, owner: own.owner, state: state || {}, revs, last, reqFiles: rqs.map((f) => f.name).filter((n) => n.endsWith('.json')).sort(), at: new Date().toISOString() });
     }
+    if (m[4] && req.method === 'GET') { const b = await R.read('cases/' + id + '/reeval-' + m[4] + '.json'); return b ? J(h, b) : J(h, { error: '重評結果尚未產生' }, 404); }
     if (m[3] && req.method === 'GET') { const b = await R.read('cases/' + id + '/baseline-r' + Number(m[3]) + '.json'); return b ? J(h, b) : J(h, { error: '基準尚未產生' }, 404); }
     if (m[2] === '/answers' && req.method === 'POST') {
-      const st = cleanSt(body && body.st), miss = validSt(st); if (miss.length) return J(h, { error: '還需要：' + miss.join('、') }, 400);
-      for (let i = 0; i < 3; i++) { const rev = (revsOf(await R.list('cases/' + id + '/answers')).pop() || 0) + 1;
-        try { await R.create('cases/' + id + '/answers/r' + rev + '.json', { case_id: id, rev, submitted_at: new Date().toISOString(), by: me, st, intake: CORE.intakeOf(st), note: '虛構測試資料（TEST-ONLY）' }, id + '：第 ' + rev + ' 版答案'); return J(h, { id, rev }, 201); } catch (e) { if (e.code !== 409) throw e; } }
+      for (let i = 0; i < 3; i++) { const rev = (revsOf(await R.list('cases/' + id + '/answers')).pop() || 0) + 1, A = await answerDoc(body, id, rev, me); if (A.err) return J(h, { error: A.err }, 400);
+        try { await R.create('cases/' + id + '/answers/r' + rev + '.json', A.doc, id + '：第 ' + rev + ' 版答案'); return J(h, { id, rev }, 201); } catch (e) { if (e.code !== 409) throw e; } }
       return J(h, { error: '同時有其他送出，請再試一次' }, 409);
     }
     if (m[2] === '/events' && req.method === 'POST') {

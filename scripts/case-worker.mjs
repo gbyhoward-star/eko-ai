@@ -32,7 +32,7 @@ async function gen(intake, prev) {
   return { j, meta: { api: API, at: now(), status: r.status, request_sha256: sha(body), response_sha256: sha(t), engine_version: K.adapt(j, hv).version, version_source: K.adapt(j, hv).src.version, schema: (j.ledger || {}).schema || null, mock: !!j.MOCK } };
 }
 const label = (m) => (m.mock ? '模擬引擎（本機驗收，不是 EKO 規則）' : 'EKO 測試引擎 ' + m.api.replace('https://', '')) + '，' + m.at;
-const summ = (j) => { const a = K.adapt(j); return { direction: a.direction, decision: a.decision, basis: a.basis, needs: a.needs, actions: a.engine_action, version: a.version, src: a.src, sample: a.sample, bridge_version: a.bridge_version, bridge_commit: a.bridge_commit }; };
+const summ = (j) => { const a = K.adapt(j); return { direction: a.direction, decision: a.decision, basis: a.basis, needs: a.needs, actions: a.engine_action, version: a.version, src: a.src, sample: a.sample, bridge_version: a.bridge_version, bridge_commit: a.bridge_commit, inputs_hash: (j.ledger || {}).inputs_hash || null }; };
 
 // 對照企業（康和，虛構）：基準快取一次
 const KF = FX.firms.find((f) => f.id === 'KANGHE');
@@ -57,7 +57,7 @@ for (const id of cases) {
     try {
       const b = await gen(A.intake, null), file = 'baseline-r' + rev + '.json';
       wr(path.join(dir, file), { case_id: id, rev, at: b.meta.at, meta: b.meta, response: b.j });
-      st.baselines[rev] = { rev, status: 'ok', at: b.meta.at, submitted_at: A.submitted_at, answers_sha256: sha(JSON.stringify(A.intake)), file, engine: b.meta, label: label(b.meta), summary: summ(b.j) };
+      st.baselines[rev] = { rev, status: 'ok', at: b.meta.at, submitted_at: A.submitted_at, source: A.source || null, page: A.page || null, answers_sha256: sha(JSON.stringify(A.intake)), file, engine: b.meta, label: label(b.meta), summary: summ(b.j) };
       log('baseline', '第 ' + rev + ' 版答案 → 基準報告完成（' + label(b.meta) + '）');
     } catch (e) {
       const p = (B && B.tries) || 0;
@@ -84,7 +84,7 @@ for (const id of cases) {
       if (bad.length) engErr = '事件訊號的結構性判準含引擎未定義的值（' + bad.join('、') + '）';
       else {
         const it = JSON.parse(JSON.stringify(A.intake)); it.signals = it.signals || {}; it.signals[ev.eko_signal.key] = Object.assign({}, ev.eko_signal.value);
-        try { const a = await gen(it, base.response); eng = { meta: a.meta, summary: summ(a.j), diff: K.diffOf(a.j) }; runs[rv0.id] = { before_dir: B.summary.direction, after_dir: eng.summary.direction, reasons: (eng.diff && eng.diff.reasons) || [], meta: { label: label(a.meta), ...a.meta } }; delete st.pending[k]; }
+        try { const a = await gen(it, base.response); eng = { meta: a.meta, summary: summ(a.j), diff: K.diffOf(a.j) }; wr(path.join(dir, 'reeval-' + k + '.json'), { case_id: id, event_key: k, baseline_rev: rev, at: a.meta.at, meta: a.meta, intake: it, response: a.j }); runs[rv0.id] = { before_dir: B.summary.direction, after_dir: eng.summary.direction, reasons: (eng.diff && eng.diff.reasons) || [], meta: { label: label(a.meta), ...a.meta } }; delete st.pending[k]; }
         catch (e) { if (e.transient) { const p = st.pending[k] = st.pending[k] || { tries: 0, first_at: now() }; p.tries++; p.last_at = now(); p.last_error = e.message; if (p.tries < MAX_TRIES) retry = true; else { p.status = 'stopped'; p.stop_reason = '重試 ' + p.tries + ' 次仍失敗'; engErr = e.message; } } else engErr = e.message; }
       }
     }
