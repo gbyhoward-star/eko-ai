@@ -16,6 +16,11 @@ async function open(env, tok) {
   if ((await hmac(env, p)) !== sig) return null; let o; try { o = JSON.parse(td.decode(ub64u(p))); } catch (_) { return null; }
   return o.exp > Date.now() / 1000 ? o : null;
 }
+const rnd = () => b64u(crypto.getRandomValues(new Uint8Array(24)));
+const sha256u = async (t) => b64u(await crypto.subtle.digest('SHA-256', te.encode(t)));
+const CK = 'eko_login';
+const cookie = (u, val, age) => CK + '=' + val + '; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=' + age + (u.protocol === 'https:' ? '; Secure' : '');
+const readCookie = (req) => { const m = (req.headers.get('cookie') || '').match(new RegExp('(?:^|;\\s*)' + CK + '=([^;]*)')); return m ? m[1] : ''; };
 const list = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 function cors(env, req) {
   const o = req.headers.get('origin') || '', ok = list(env.ALLOWED_ORIGINS).includes(o);
@@ -56,21 +61,28 @@ export async function handle(req, env) {
     // ---- 登入（GitHub OAuth）----
     if (u.pathname === '/auth/login') {
       const ret = u.searchParams.get('return') || ''; if (!allowedReturn(env, ret)) return J(h, { error: '不允許的返回網址' }, 400);
-      const state = await seal(env, { r: ret, exp: Math.floor(Date.now() / 1000) + 600, k: 'state' });
-      const a = new URL((env.GH_WEB || 'https://github.com') + '/login/oauth/authorize'); a.searchParams.set('client_id', env.GH_OAUTH_ID); a.searchParams.set('state', state); a.searchParams.set('allow_signup', 'false'); a.searchParams.set('scope', '');
-      a.searchParams.set('redirect_uri', u.origin + '/auth/callback');
-      return Response.redirect(a.toString(), 302);
+      // state 綁定發起登入的瀏覽器：隨機 nonce 與 PKCE verifier 只放在後端網域的 HttpOnly cookie；state 只帶 nonce 的雜湊
+      const nonce = rnd(), verifier = rnd() + rnd(), exp = Math.floor(Date.now() / 1000) + 600;
+      const state = await seal(env, { r: ret, exp, k: 'state', nh: await sha256u(nonce) });
+      const a = new URL((env.GH_WEB || 'https://github.com') + '/login/oauth/authorize');
+      for (const [k, v] of [['client_id', env.GH_OAUTH_ID], ['state', state], ['allow_signup', 'false'], ['scope', ''], ['redirect_uri', u.origin + '/auth/callback'], ['code_challenge', await sha256u(verifier)], ['code_challenge_method', 'S256']]) a.searchParams.set(k, v);
+      return new Response(null, { status: 302, headers: { location: a.toString(), 'cache-control': 'no-store', 'set-cookie': cookie(u, await seal(env, { n: nonce, v: verifier, exp, k: 'login' }), 600) } });
     }
     if (u.pathname === '/auth/callback') {
-      const st = await open(env, u.searchParams.get('state')); if (!st || st.k !== 'state' || !allowedReturn(env, st.r)) return J(h, { error: '登入狀態無效或已逾時，請回首頁重新登入' }, 400);
-      const tr = await fetch((env.GH_WEB || 'https://github.com') + '/login/oauth/access_token', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: env.GH_OAUTH_ID, client_secret: env.GH_OAUTH_SECRET, code: u.searchParams.get('code'), redirect_uri: u.origin + '/auth/callback' }) });
-      const tj = await tr.json().catch(() => ({})); if (!tj.access_token) return J(h, { error: 'GitHub 登入失敗' }, 401);
+      const clear = cookie(u, '', 0);   // 回呼一律清除 cookie：同一個 state 不能再用第二次
+      const fail = (msg, st = 400) => new Response(JSON.stringify({ error: msg }), { status: st, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'set-cookie': clear } });
+      const st = await open(env, u.searchParams.get('state')), ck = await open(env, readCookie(req));
+      if (!st || st.k !== 'state' || !allowedReturn(env, st.r)) return fail('登入狀態無效或已逾時，請回首頁重新登入');
+      if (!ck || ck.k !== 'login' || (await sha256u(ck.n)) !== st.nh) return fail('登入狀態與這個瀏覽器不符（或已使用過），請回首頁重新登入');
+      const code = u.searchParams.get('code'); if (!code) return fail('GitHub 沒有回傳授權碼');
+      const tr = await fetch((env.GH_WEB || 'https://github.com') + '/login/oauth/access_token', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: env.GH_OAUTH_ID, client_secret: env.GH_OAUTH_SECRET, code, redirect_uri: u.origin + '/auth/callback', code_verifier: ck.v }) });
+      const tj = await tr.json().catch(() => ({})); if (!tj.access_token) return fail('GitHub 登入失敗', 401);
       const ur = await fetch((env.GH_API || 'https://api.github.com') + '/user', { headers: { Authorization: 'Bearer ' + tj.access_token, Accept: 'application/vnd.github+json', 'User-Agent': 'eko-case-api' } });
       const uj = await ur.json().catch(() => ({})), login = String(uj.login || '').toLowerCase();   // GitHub 使用者 token 只用來確認身分，不保存
       const back = new URL(st.r);
-      if (!login || !list(env.ALLOWED_LOGINS).map((x) => x.toLowerCase()).includes(login)) { back.hash = 'login_error=' + encodeURIComponent('此帳號沒有測試權限'); return Response.redirect(back.toString(), 302); }
-      back.hash = 's=' + (await seal(env, { l: login, exp: Math.floor(Date.now() / 1000) + SESSION_TTL, k: 'session' }));
-      return Response.redirect(back.toString(), 302);
+      if (!login || !list(env.ALLOWED_LOGINS).map((x) => x.toLowerCase()).includes(login)) back.hash = 'login_error=' + encodeURIComponent('此帳號沒有測試權限');
+      else back.hash = 's=' + (await seal(env, { l: login, exp: Math.floor(Date.now() / 1000) + SESSION_TTL, k: 'session' }));
+      return new Response(null, { status: 302, headers: { location: back.toString(), 'cache-control': 'no-store', 'set-cookie': clear } });
     }
     if (!u.pathname.startsWith('/api/')) return J(h, { error: 'not found' }, 404);
     const ses = await open(env, (req.headers.get('authorization') || '').replace(/^Bearer /, ''));
