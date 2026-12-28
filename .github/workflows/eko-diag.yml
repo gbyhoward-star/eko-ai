@@ -1,0 +1,14 @@
+name: EKO 引擎 500 診斷（TEST-ONLY，不部署）
+on:
+  push: { branches: [diag/engine-500] }
+permissions: { contents: read }
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/diag-engine.mjs
+        env:
+          EKO_API: ${{ vars.EKO_API || 'https://eko-rules-test.maggie-28f.workers.dev' }}
