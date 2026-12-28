@@ -1,0 +1,361 @@
+{
+ "note": "虛構測試企業（TEST-ONLY）。engine_request 為送往 /v1/generate 的 intake 與 profile，依 Maggie 試用頁 75341fd 的請求組法（blankIntake＋pwEngine）於 2026-12-28 產生並固定於此；正式 API 規格核准後依規格重建。",
+ "provenance": {
+  "source_page": "huhu911-hub/Eko-Ai-demo 問卷分段評估_試用.html @ 75341fd（內建虛構範例：北辰電子、康和製藥）",
+  "built_with": "blankIntake()＋pwEngine()，與網頁相同",
+  "spec_status": "未有已核准的 /v1/generate 規格文件；欄位取自網頁實際送出的請求"
+ },
+ "firms": [
+  {
+   "id": "BEICHEN",
+   "name": "北辰電子（虛構範例）",
+   "industry": "subassembly",
+   "industry_label": "次組件（Subassembly）",
+   "region": "TW",
+   "big_customer": false,
+   "engine_request": {
+    "intake": {
+     "profile": {
+      "name": "北辰電子（虛構範例）",
+      "industry": "subassembly",
+      "region": "TW",
+      "size": "m",
+      "founded": "2004",
+      "products": "PCB 組裝與電子模組代工",
+      "focus": "CRBM"
+     },
+     "facts": {},
+     "answers": {
+      "Q1": 2,
+      "Q2": 2,
+      "Q3": 3,
+      "Q4": 2,
+      "Q5": 2,
+      "Q6": 3,
+      "Q7": 4,
+      "Q8": 4,
+      "Q9": 4,
+      "Q10": 4,
+      "Q11": 4,
+      "Q12": 3,
+      "Q13": 2,
+      "Q14": 2,
+      "Q15": 2,
+      "Q16": 2,
+      "Q17": 2,
+      "Q18": 2,
+      "Q19": 2,
+      "Q20": 2,
+      "Q21": 2,
+      "Q22": 2,
+      "Q23": 3,
+      "Q24": 3,
+      "Q25": 3,
+      "Q26": 3,
+      "Q27": 3,
+      "Q28": 3,
+      "Q29": 4,
+      "Q30": 4,
+      "Q31": 2,
+      "Q32": 2,
+      "Q33": 3,
+      "Q34": 2,
+      "Q35": 3,
+      "Q36": 3,
+      "Q37": 3
+     },
+     "goals": {
+      "ipPrimary": "sales",
+      "ipSecondary": "feature",
+      "horizon": "24",
+      "target": "兩年內新產品營收占比達到 20%",
+      "lastRound": "met",
+      "sca": [
+       "cost",
+       "relationship"
+      ]
+     },
+     "signals": {
+      "relationship": {
+       "on": true,
+       "text": "兩家歐洲品牌客戶更新供應商行為準則，要求碳足跡與再生電力",
+       "source": "doc",
+       "criteria": [
+        "multi",
+        "standard"
+       ],
+       "key": true,
+       "ip": true,
+       "sca": true
+      },
+      "cost": {
+       "on": true,
+       "text": "電價連續兩年上漲",
+       "source": "doc",
+       "criteria": [
+        "persist"
+       ],
+       "key": false,
+       "ip": true,
+       "sca": true
+      },
+      "new_product": {
+       "on": true,
+       "text": "業務聽說客戶可能需要新的低碳產品",
+       "source": "single",
+       "criteria": [],
+       "key": false,
+       "ip": false,
+       "sca": false
+      }
+     },
+     "cra": {
+      "SM": "confirmed",
+      "PD": "self",
+      "MK": "unknown",
+      "IN": "unknown",
+      "TA": "self",
+      "MA": "unknown",
+      "PA": "unknown"
+     },
+     "feas": {
+      "E": "yes",
+      "T": "unknown",
+      "pilot": "yes"
+     },
+     "sustain": {
+      "challenges": {
+       "SC2": {
+        "on": true,
+        "reqs": [
+         "data",
+         "renewable"
+        ],
+        "offset": "",
+        "source": "doc",
+        "hard": "yes",
+        "applies": "yes",
+        "date": "2026-06-30",
+        "text": "兩家歐洲品牌客戶的供應商行為準則：2028 年前提供經查證的產品碳足跡，用電一半來自再生能源"
+       },
+       "SC1": {
+        "on": true,
+        "reqs": [],
+        "offset": "",
+        "source": "doc",
+        "hard": "no",
+        "applies": "yes",
+        "date": "2026-04-01",
+        "text": "電價連續兩年上漲"
+       }
+      },
+      "items": {
+       "F8": {
+        "on": true,
+        "status": "existing"
+       },
+       "F1": {
+        "on": true,
+        "status": "planned"
+       }
+      },
+      "inventory": "yes",
+      "profile": {
+       "product_design_drives_emissions": "yes",
+       "process_or_fuel_emissions": "no"
+      }
+     },
+     "m1": {
+      "needs": {},
+      "ops": {},
+      "scope": {}
+     }
+    },
+    "profile": {
+     "name": "北辰電子（虛構範例）",
+     "industry": "subassembly",
+     "region": "TW",
+     "size": "m",
+     "founded": "2004",
+     "products": "PCB 組裝與電子模組代工",
+     "focus": "CRBM"
+    }
+   }
+  },
+  {
+   "id": "KANGHE",
+   "name": "康和製藥（虛構）",
+   "industry": "pharma",
+   "industry_label": "製藥與生技",
+   "region": "TW",
+   "big_customer": false,
+   "engine_request": {
+    "intake": {
+     "profile": {
+      "name": "康和製藥（虛構）",
+      "industry": "pharma",
+      "region": "TW",
+      "size": "m",
+      "founded": "",
+      "products": "",
+      "focus": "NPDBM"
+     },
+     "facts": {},
+     "answers": {
+      "Q1": 4,
+      "Q2": 4,
+      "Q3": 4,
+      "Q4": 4,
+      "Q5": 4,
+      "Q6": 4,
+      "Q7": 2,
+      "Q8": 2,
+      "Q9": 2,
+      "Q10": 2,
+      "Q11": 3,
+      "Q12": 3,
+      "Q13": 2,
+      "Q14": 3,
+      "Q15": 3,
+      "Q16": 2,
+      "Q17": 2,
+      "Q18": 2,
+      "Q19": 2,
+      "Q20": 2,
+      "Q21": 2,
+      "Q22": 3,
+      "Q23": 3,
+      "Q24": 3,
+      "Q25": 3,
+      "Q26": 3,
+      "Q27": 2,
+      "Q28": 2,
+      "Q29": 2,
+      "Q30": 2,
+      "Q31": 3,
+      "Q32": 3,
+      "Q33": 2,
+      "Q34": 4,
+      "Q35": 3,
+      "Q36": 3,
+      "Q37": 3
+     },
+     "goals": {
+      "ipPrimary": "feature",
+      "ipSecondary": "market",
+      "horizon": "24",
+      "target": "",
+      "lastRound": "met",
+      "sca": [
+       "product_tech"
+      ]
+     },
+     "signals": {
+      "efficiency": {
+       "on": true,
+       "text": "",
+       "source": "doc",
+       "criteria": [
+        "persist",
+        "standard"
+       ],
+       "key": false,
+       "ip": true,
+       "sca": true
+      },
+      "cost": {
+       "on": true,
+       "text": "",
+       "source": "doc",
+       "criteria": [
+        "persist",
+        "multi"
+       ],
+       "key": true,
+       "ip": true,
+       "sca": false
+      }
+     },
+     "cra": {
+      "SM": "self",
+      "PD": "confirmed",
+      "MK": "unknown",
+      "IN": "confirmed",
+      "TA": "confirmed",
+      "MA": "unknown",
+      "PA": "unknown"
+     },
+     "feas": {
+      "E": "unknown",
+      "T": "yes",
+      "pilot": "yes"
+     },
+     "sustain": {
+      "challenges": {
+       "SC5": {
+        "reqs": [
+         "continuity"
+        ],
+        "source": "doc",
+        "hard": "yes",
+        "applies": "yes",
+        "date": "2026-08-15",
+        "text": "電網業者發出尖峰限電與費率調整通知",
+        "on": true,
+        "offset": ""
+       },
+       "SC1": {
+        "reqs": [],
+        "source": "doc",
+        "hard": "no",
+        "applies": "yes",
+        "text": "健保藥價調降",
+        "on": true,
+        "offset": ""
+       },
+       "SC3": {
+        "reqs": [],
+        "source": "doc",
+        "hard": "yes",
+        "applies": "no",
+        "text": "歐盟 CBAM 不涵蓋藥品",
+        "on": true,
+        "offset": ""
+       }
+      },
+      "items": {
+       "F4": {
+        "on": true,
+        "status": "existing"
+       },
+       "F5": {
+        "on": true,
+        "status": "existing"
+       }
+      },
+      "inventory": "yes",
+      "profile": {
+       "process_or_fuel_emissions": "yes",
+       "technology_reduces_emissions": "no",
+       "technology_power_control": "no"
+      }
+     },
+     "m1": {
+      "needs": {},
+      "ops": {},
+      "scope": {}
+     }
+    },
+    "profile": {
+     "name": "康和製藥（虛構）",
+     "industry": "pharma",
+     "region": "TW",
+     "size": "m",
+     "founded": "",
+     "products": "",
+     "focus": "NPDBM"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,50 @@
+name: EKO 背景排程與 Pages 發布（TEST-ONLY）
+# 每小時與每次推送：取回上一輪已發布的狀態 → 處理新事件（暫時錯誤保留待重評）→ 只把網頁檔與公開 JSON 部署到 Pages。
+# 讀取失敗一律停止，不部署，所以已發布的通知不會被清空或重發。狀態不回寫 repo，不需要 contents: write。
+on:
+  schedule:
+    - cron: "17 * * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      init:
+        description: 首次初始化（只有第一次部署時勾選；會在找不到已發布狀態時從空狀態開始）
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: eko-pages, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: 取回上一輪已發布的狀態
+        run: scripts/fetch-state.sh data/eko-notices.json
+        env:
+          STATE_URL: https://gbyhoward-star.github.io/eko-ai/data/eko-notices.json
+          EKO_INIT: ${{ github.event_name == 'workflow_dispatch' && inputs.init && '1' || '0' }}
+      - name: 處理事件
+        run: node scripts/eko-worker.mjs
+        env:
+          EKO_API: ${{ vars.EKO_API || 'https://eko-rules-test.maggie-28f.workers.dev' }}
+      - name: 只打包首頁與公開 JSON
+        run: |
+          mkdir -p _site/data
+          cp index.html app.js alerts.html eko-events.json _site/
+          cp data/eko-notices.json data/q37.json data/codes.json data/test-firms.json _site/data/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

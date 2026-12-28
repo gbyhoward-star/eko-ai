@@ -1,0 +1,130 @@
+{
+ "note": "受控測試事件（TEST-ONLY，非真實事件）。新增或修改請增加 version；同一 id＋version 只會處理與通知一次。",
+ "events": [
+  {
+   "id": "EVT-TEST-0002",
+   "version": 1,
+   "title": "主要客戶改採訂閱／服務化採購（受控測試，A 級客戶書面文件）",
+   "summary": "受控測試輸入（非真實事件，沿用 PR #29 已測情境）：主要品牌客戶以書面通知，自 2027 年 7 月起部分電子模組改為依使用量或月費的訂閱制採購。",
+   "source": {
+    "kind": "controlled_test_input",
+    "name": "EKO 受控測試輸入（PR #29 SUB 情境）",
+    "url": null
+   },
+   "published_at": "2026-12-29T00:00:00+08:00",
+   "effective_at": "2027-07-01",
+   "event_type": "customer_procurement",
+   "event_subtype": "subscription_pricing",
+   "scope": {
+    "industries": [
+     "subassembly"
+    ],
+    "regions": [
+     "TW"
+    ],
+    "customer_relation": "主要客戶"
+   },
+   "evidence_status": "verified_document",
+   "eko_signal": {
+    "key": "revenue",
+    "value": {
+     "on": true,
+     "text": "[EV-6db35986d8 v1] 主要客戶改採訂閱／服務化採購（合成）",
+     "source": "doc",
+     "criteria": [
+      "structural",
+      "target"
+     ],
+     "key": true,
+     "ip": false,
+     "sca": false
+    }
+   },
+   "label": "固定資料：PR #29 合成案例"
+  },
+  {
+   "id": "EVT-TEST-0003",
+   "version": 1,
+   "title": "主要客戶口頭表示可能改採訂閱制（受控測試，B 級）",
+   "summary": "受控測試輸入（沿用 M2 已測情境，非真實事件）：主要品牌客戶通知供應商，自 2027 年起部分電子模組改為依使用量或月費的訂閱制採購。",
+   "source": {
+    "kind": "controlled_test_input",
+    "name": "EKO 受控測試輸入（M2 情境）",
+    "url": null
+   },
+   "published_at": "2026-12-29T00:00:00+08:00",
+   "effective_at": "2027-07-01",
+   "event_type": "customer_procurement",
+   "event_subtype": "subscription_pricing",
+   "scope": {
+    "industries": [
+     "subassembly"
+    ],
+    "regions": [
+     "TW"
+    ],
+    "customer_relation": "主要客戶"
+   },
+   "evidence_status": "firsthand_unconfirmed",
+   "eko_signal": {
+    "key": "revenue",
+    "value": {
+     "on": true,
+     "what": [
+      0
+     ],
+     "other": "",
+     "text": "客戶想改用訂閱或月費（受控測試事件 EVT-TEST-0001）",
+     "source": "firsthand",
+     "criteria": [],
+     "key": true,
+     "ip": false,
+     "sca": false
+    }
+   },
+   "label": "固定資料：受控測試輸入"
+  },
+  {
+   "id": "EVT-TEST-0004",
+   "version": 1,
+   "title": "製藥業客戶要求 GMP 數位追溯（受控測試，A 級）",
+   "summary": "受控測試輸入：製藥業主要客戶以書面要求供應商於 2027 年導入數位批次追溯。",
+   "source": {
+    "kind": "controlled_test_input",
+    "name": "EKO 受控測試輸入",
+    "url": null
+   },
+   "published_at": "2026-12-29T00:00:00+08:00",
+   "effective_at": "2027-12-31",
+   "event_type": "customer_procurement",
+   "event_subtype": "new_spec",
+   "scope": {
+    "industries": [
+     "pharma"
+    ],
+    "regions": [
+     "TW"
+    ],
+    "customer_relation": "主要客戶"
+   },
+   "evidence_status": "verified_document",
+   "eko_signal": {
+    "key": "new_product",
+    "value": {
+     "on": true,
+     "what": [
+      0
+     ],
+     "other": "",
+     "text": "客戶要求新規格（受控測試 EVT-TEST-0004）",
+     "source": "doc",
+     "criteria": [],
+     "key": true,
+     "ip": false,
+     "sca": false
+    }
+   },
+   "label": "受控測試輸入"
+  }
+ ]
+}
