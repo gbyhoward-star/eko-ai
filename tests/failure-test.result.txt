@@ -1,4 +1,4 @@
-已發布狀態：通知 3 則 ['BEICHEN__EVT-TEST-0002_v1', 'BEICHEN__EVT-TEST-0003_v1', 'KANGHE__EVT-TEST-0004_v1']
+已發布狀態：通知 2 則 ['BEICHEN__EVT-TEST-0003_v1', 'KANGHE__EVT-TEST-0004_v1']
 == 狀態讀取
   通過 HTTP 500 → 停止，不覆蓋：狀態讀取失敗（HTTP 500），停止，本輪不處理也不部署
   通過 回傳空狀態 → 停止，不覆蓋：已發布的狀態內容不完整，停止

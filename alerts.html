@@ -48,7 +48,7 @@ function firm(id) {
 }
 function ops() {
   $('ev').innerHTML = E.map((e) => `<tr><td><b>${esc(e.id)}</b> v${esc(e.version)}<div class="sm">${esc(e.title)}</div></td><td>${esc(e.event_type)}<div class="sm mut">${esc(e.event_subtype)}</div></td><td class="sm">${esc(e.source && e.source.name)}<br>發布 ${tm(e.published_at)}${e.effective_at ? '<br>生效 ' + esc(e.effective_at) : ''}</td><td class="sm">產業 ${esc(((e.scope || {}).industries || []).join('、'))}<br>地區 ${esc(((e.scope || {}).regions || []).join('、'))}</td><td class="sm">${esc(EVD[e.evidence_status] || e.evidence_status)}</td></tr>`).join('');
-  $('pd').innerHTML = Object.entries(D.pending || {}).map(([k, p]) => `<tr><td>${esc(k)}</td><td>${esc(p.tries)}</td><td>${esc(p.last_error)}</td><td>${tm(p.last_at)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">無</td></tr>';
+  $('pd').innerHTML = Object.entries(D.pending || {}).map(([k, p]) => `<tr><td>${esc(k)}</td><td>${esc(p.tries)}</td><td>${esc(p.last_error)}${p.status === 'stopped' ? `<div class="sm"><b>已停止重試</b>：${esc(p.stop_reason)}</div>` : ''}</td><td>${tm(p.last_at)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">無</td></tr>';
   $('lg').innerHTML = (D.logs || []).slice(0, 120).map((l) => `<tr><td class="sm mut">${tm(l.at)}</td><td class="sm">${esc(l.event)}</td><td class="sm">${esc(l.by || '')}</td><td>${esc(l.text)}</td></tr>`).join('');
 }
 function show() { ['BEICHEN', 'KANGHE', 'ops'].forEach((t) => $('t-' + t).setAttribute('aria-pressed', t === tab)); $('ops').hidden = tab !== 'ops'; $('firm').hidden = tab === 'ops'; if (!D) return; tab === 'ops' ? ops() : firm(tab); }

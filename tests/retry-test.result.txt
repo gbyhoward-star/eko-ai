@@ -1,15 +1,22 @@
-== 第 1 輪（北辰重評 503）：處理事件 3 ；通知 2 ；待重評 1
-   待重評 {'BEICHEN__EVT-TEST-0002_v1': (1, '引擎暫時錯誤 HTTP 503')}
+== 第 1 輪（北辰重評 503）：KANGHE__EVT-TEST-0002_v2 IGNORE ｜ 產業「製藥與生技」不在事件範圍內（subassembly）  ｜無通知
+   BEICHEN__EVT-TEST-0003_v1 ALERT ｜ 產業「次組件（Subassembly）」在事件範圍內；企業未表示依賴主要客戶，影響程度待查  ｜已有通知
+   KANGHE__EVT-TEST-0003_v1 IGNORE ｜ 產業「製藥與生技」不在事件範圍內（subassembly）  ｜無通知
+   BEICHEN__EVT-TEST-0004_v1 IGNORE ｜ 產業「次組件（Subassembly）」不在事件範圍內（pharma）  ｜無通知
+   KANGHE__EVT-TEST-0004_v1 TRIGGER_M1 ｜ 產業「製藥與生技」在事件範圍內；企業未表示依賴主要客戶，影響程度待查  ｜已有通知
+處理事件 3 ；通知 2 ；待重評 1 ；已停止重試 0
+   待重評 {'BEICHEN__EVT-TEST-0002_v2': (1, '引擎暫時錯誤 HTTP 503：temporarily unavailable')}
    通知 ['BEICHEN__EVT-TEST-0003_v1', 'KANGHE__EVT-TEST-0004_v1']
    重評 KANGHE__EVT-TEST-0004_v1 強化「成本重組」 → 強化「成本重組」 | 模擬引擎（本機驗收，不是 EKO 規則），2026-12-2
-== 第 2 輪（引擎恢復）：處理事件 1 ；通知 3 ；待重評 0
+== 第 2 輪（引擎恢復）：KANGHE__EVT-TEST-0002_v2 IGNORE ｜ 產業「製藥與生技」不在事件範圍內（subassembly）  ｜無通知
+   BEICHEN__EVT-TEST-0002_v2 TRIGGER_M1 ｜ 產業「次組件（Subassembly）」在事件範圍內；企業未表示依賴主要客戶，影響程度待查  ｜已有通知
+處理事件 1 ；通知 3 ；待重評 0 ；已停止重試 0
    待重評 {}
-   通知 ['BEICHEN__EVT-TEST-0003_v1', 'KANGHE__EVT-TEST-0004_v1', 'BEICHEN__EVT-TEST-0002_v1']
+   通知 ['BEICHEN__EVT-TEST-0003_v1', 'KANGHE__EVT-TEST-0004_v1', 'BEICHEN__EVT-TEST-0002_v2']
    重評 KANGHE__EVT-TEST-0004_v1 強化「成本重組」 → 強化「成本重組」 | 模擬引擎（本機驗收，不是 EKO 規則），2026-12-2
-   重評 BEICHEN__EVT-TEST-0002_v1 強化「成本重組」 → 強化「成本重組」（還有條件沒確認） | 模擬引擎（本機驗收，不是 EKO 規則），2026-12-2
+   重評 BEICHEN__EVT-TEST-0002_v2 強化「成本重組」 → 強化「成本重組」（還有條件沒確認） | 模擬引擎（本機驗收，不是 EKO 規則），2026-12-2
 == 第 3 輪（重送同一事件版本）：沒有待處理事件
    待重評 {}
-   通知 ['BEICHEN__EVT-TEST-0003_v1', 'KANGHE__EVT-TEST-0004_v1', 'BEICHEN__EVT-TEST-0002_v1']
+   通知 ['BEICHEN__EVT-TEST-0003_v1', 'KANGHE__EVT-TEST-0004_v1', 'BEICHEN__EVT-TEST-0002_v2']
    重評 KANGHE__EVT-TEST-0004_v1 強化「成本重組」 → 強化「成本重組」 | 模擬引擎（本機驗收，不是 EKO 規則），2026-12-2
-   重評 BEICHEN__EVT-TEST-0002_v1 強化「成本重組」 → 強化「成本重組」（還有條件沒確認） | 模擬引擎（本機驗收，不是 EKO 規則），2026-12-2
+   重評 BEICHEN__EVT-TEST-0002_v2 強化「成本重組」 → 強化「成本重組」（還有條件沒確認） | 模擬引擎（本機驗收，不是 EKO 規則），2026-12-2
 通過：503 保留待重評 → 恢復後重評成功、結果寫回 → 重送同版本不重複通知

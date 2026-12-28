@@ -18,12 +18,16 @@ const FX = readJSON(ROOT + 'data/test-firms.json', '測試企業資料');
 const FIRMS = (FX.firms || []).map((f) => ({ id: f.id, it: f.engine_request.intake, profile: f.engine_request.profile, name: f.name, industry: f.industry, industry_label: f.industry_label, region: f.region, big_customer: f.big_customer }));
 if (FIRMS.length !== 2) { console.error('測試企業資料應為 2 家，停止'); process.exit(2); }
 
+// 引擎接受的結構性判準代碼（取自 Maggie 前端 75341fd 的 CRITERIA；其他值會讓 /v1/generate 回 HTTP 500）
+const CRITERIA_OK = ['multi', 'persist', 'competitor', 'standard'];
+const badCriteria = (v) => ((v && v.criteria) || []).filter((c) => !CRITERIA_OK.includes(c));
 class EngineError extends Error { constructor(msg, transient, status) { super(msg); this.transient = transient; this.status = status; } }
 async function gen(intake, prev) {
   const body = JSON.stringify({ intake, profile: intake.profile, at: now(), prev: prev ? { report: prev.report, ledger: prev.ledger, assessment: prev.assessment } : null });
   let r, t; try { r = await fetch(API + '/v1/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }); t = await r.text(); } catch (e) { throw new EngineError('連不上引擎：' + e.message, true, 0); }
   let j = null; try { j = JSON.parse(t); } catch (_) {}
-  if (r.status >= 500 || r.status === 429) throw new EngineError('引擎暫時錯誤 HTTP ' + r.status, true, r.status);
+  const detail = j && j.error ? '：' + String(j.error).slice(0, 160) : '';
+  if (r.status >= 500 || r.status === 429) throw new EngineError('引擎暫時錯誤 HTTP ' + r.status + detail, true, r.status);
   if (!r.ok || !j || j.error) throw new EngineError((j && j.error) || 'HTTP ' + r.status, false, r.status);
   return { j, meta: { api: API, at: now(), status: r.status, request_sha256: sha(body), response_sha256: sha(t), engine_version: j.version || j.engine_version || j.rules_version || r.headers.get('x-eko-version') || null, mock: !!j.MOCK } };
 }
@@ -52,6 +56,12 @@ for (const ev of todo) {
   const pre = P.process(ev, firms, {}, [], now()), runs = {}, retry = new Set(), rejected = {};
   for (const rv of pre.reevals.filter((r) => r.m2_level === 'TRIGGER_M1')) {
     const f = FIRMS.find((x) => x.id === rv.firm), it = JSON.parse(JSON.stringify(f.it)); it.signals = it.signals || {}; it.signals[ev.eko_signal.key] = Object.assign({}, ev.eko_signal.value);
+    const bad = badCriteria(ev.eko_signal.value);
+    if (bad.length) {   // 事件資料錯誤：重試也不會成功，停止重試；保留待重評紀錄，不發通知
+      const msg = '事件訊號的結構性判準含引擎未定義的值（' + bad.join('、') + '；允許 ' + CRITERIA_OK.join('、') + '），需改發新版本事件';
+      if (st.pending[rv.id]) Object.assign(st.pending[rv.id], { status: 'stopped', stopped_at: now(), stop_reason: msg });
+      rejected[rv.id] = msg; log(k, 'reeval', f.name + '：' + msg + '，不送引擎、不發通知', f.id); continue;
+    }
     try { const a = await gen(it, base[f.id].j); runs[rv.id] = { before_dir: P.dirOf(base[f.id].j), after_dir: P.dirOf(a.j), reasons: [], meta: { label: lab(a.meta), ...a.meta } }; delete st.pending[rv.id]; }
     catch (e) {
       if (e.transient) { const p = st.pending[rv.id] = st.pending[rv.id] || { tries: 0, first_at: now() }; p.tries += 1; p.last_at = now(); p.last_error = e.message;
@@ -69,5 +79,6 @@ for (const ev of todo) {
   for (const n of o.notices) { if (retry.has(n.id) || rejected[n.id] || st.notices.some((x) => x.id === n.id)) continue; st.notices.push(Object.assign(n, { by: 'schedule' })); }
   for (const l of o.logs) { const id = l.firm ? l.firm + '__' + k : null; if (id && retry.has(id)) continue; log(l.event, l.step, l.text, l.firm); }
 }
+for (const r of st.reevals.filter((x) => todo.some((e) => x.id.endsWith('__' + P.key(e))))) console.log('  ', r.id, r.m2_level, '｜', (r.reason || '').slice(0, 80), r.engine_error ? '｜引擎錯誤：' + r.engine_error.slice(0, 80) : '', st.notices.some((n) => n.id === r.id) ? '｜已有通知' : '｜無通知');
 st.updated_at = now(); st.engine = { api: API, firms_source: 'data/test-firms.json' }; st.logs = st.logs.slice(0, 300);
-fs.writeFileSync(SF, JSON.stringify(st, null, 1)); console.log('處理事件', todo.length, '；通知', st.notices.length, '；待重評', Object.keys(st.pending).length);
+fs.writeFileSync(SF, JSON.stringify(st, null, 1)); console.log('處理事件', todo.length, '；通知', st.notices.length, '；待重評', Object.values(st.pending).filter((p) => p.status !== 'stopped').length, '；已停止重試', Object.values(st.pending).filter((p) => p.status === 'stopped').length);
