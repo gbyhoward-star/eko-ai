@@ -1,6 +1,7 @@
 # 放在私有資料 repo（gbyhoward-star/eko-ai-data）：個案背景處理（TEST-ONLY）
 # 網頁送出答案或事件（寫入 cases/<個案>/answers 或 requests）→ 這裡處理 → 結果寫回同一個私有 repo。
-# 程式碼與受控事件範本取自公開 repo gbyhoward-star/eko-ai（不需 token）；個案資料不離開這個私有 repo，只送到 EKO 測試引擎。
+# 程式碼與受控事件範本取自公開 repo gbyhoward-star/eko-ai，固定在已審查的 commit（EKO_CODE_REF，必須是 40 碼 SHA，不接受分支名）；
+# 個案資料不離開這個私有 repo，只送到 EKO 測試引擎。
 name: EKO 個案背景處理（TEST-ONLY）
 on:
   push:
@@ -16,8 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: data }
+      - name: 確認程式固定在已審查的 commit
+        env: { REF: "${{ vars.EKO_CODE_REF }}" }
+        run: '[[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "EKO_CODE_REF 必須是已審查 commit 的 40 碼 SHA（Settings → Variables）"; exit 1; }'
       - uses: actions/checkout@v4
-        with: { repository: gbyhoward-star/eko-ai, ref: "${{ vars.EKO_CODE_REF || 'main' }}", path: code, persist-credentials: false }
+        with: { repository: gbyhoward-star/eko-ai, ref: "${{ vars.EKO_CODE_REF }}", path: code, persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - name: 處理個案（基準、事件、重評、通知）

@@ -1,0 +1,1 @@
+{ "case_api": "", "note": "個案後端網址（部署 backend/case-api 後填入，例如 https://eko-case-api.<帳號>.workers.dev）。空白＝個案流程顯示尚未部署。" }

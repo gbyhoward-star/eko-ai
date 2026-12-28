@@ -20,7 +20,7 @@ const OWN = { OFF11: '研發／產品', CAP7: '研發／人資', COS16: '財務�
 let D = null, C = null, S = null;
 const blank = () => ({ view: 'home', profile: { name: '', industry: '', region: '', size: '', bigCust: '', focus: '' }, goals: { ipPrimary: '', horizon: '', sca: [] }, answers: {}, facts: {}, req: { on: '', pct: '', date: '', text: '' }, power: { kwh: '', self: '', ppa: '', rec: '', recFrom: '' }, runs: [], tab: 'sum' });
 const load = () => { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); } catch (_) { return blank(); } };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {} };
+const save = () => { try { if (S.caseMode) localStorage.removeItem(KEY); else localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {} };   // 個案模式：答案與個案只存在後端，不寫入瀏覽器
 const num = (v) => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v)), f0 = (n) => Math.round(n).toLocaleString('zh-TW'), f1 = (n) => (n == null ? '—' : n.toFixed(1));
 const QBY = () => Object.fromEntries(D.questions.map((q) => [q.id, q]));
 
@@ -82,7 +82,7 @@ function vHome() {
   <div class="box sm" style="margin:16px 0"><b>測試狀態</b>：引擎 ${LIVE ? '<span class="tag live">EKO 測試規則服務</span>' : '<span class="tag">測試替身（只驗證畫面，不是 EKO 建議）</span>'}・${esc(dataNotice)}・題目為 Maggie 37（1010 H 修改版）。<br>市場事件與策略警報（背景排程）：<a href="alerts.html">查看兩家虛構測試企業</a></div>
   <div class="box" style="margin:18px 0;border-width:3px;border-color:var(--em)"><h2 style="margin-top:0">完整測試流程：從答案到警報</h2>
     <div class="flow" style="margin:10px 0"><div class="box"><h3>1. 填答並建立基準</h3><p class="sm">帶入北辰後可自行改答；送出後由 EKO 測試引擎產生基準報告。</p></div><div class="box"><h3>2. 送入測試事件</h3><p class="sm">從受控範本選一則市場事件送出，可以關閉頁面。</p></div><div class="box"><h3>3. 背景處理</h3><p class="sm">用這份答案與基準判斷適用性，必要時重評；康和為對照。</p></div><div class="box"><h3>4. 回來看結果</h3><p class="sm">重新開頁進同一個案，看警報、重評前後對照與證據來源。</p></div></div>
-    <p class="sm mut">需要私有資料 repo 的 token（個案資料不放在公開網站）。全部為虛構測試資料。</p>
+    <p class="sm mut">需要登入（個案資料存放在私有資料區，不放在公開網站）。全部為虛構測試資料。</p>
     <div class="nav" style="margin:10px 0 0"><button class="p" data-act="case-new">開始新個案（帶入北辰）</button>${S.caseId ? `<button data-act="case-open" data-id="${esc(S.caseId)}">回到個案 ${esc(S.caseId)}</button>` : ''}<button data-act="case-list">開啟其他個案</button></div><div id="case-list"></div></div>
   <h2>只看報告（不建立個案）</h2><div class="nav" style="margin-top:8px"><button data-go="profile" data-act="plain">開始填寫</button>${S.runs.length ? `<button data-go="report">看上次報告</button>` : ''}<button data-act="sample">帶入虛構範例（北辰電子）</button><button data-act="reset">清空重來</button></div></section>`;
 }
@@ -161,46 +161,27 @@ function vReport() {
 }
 // ---------- 個案流程：答案 → 基準 → 事件 → 警報（資料在有存取控制的私有 repo；背景程序在該 repo 的 GitHub Actions） ----------
 const LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-const GH_API = (() => { if (LOCALHOST && qs.has('gh')) { try { const u = new URL(qs.get('gh')); if (['localhost', '127.0.0.1'].includes(u.hostname)) return u.origin; } catch (_) {} } return 'https://api.github.com'; })();
-const DEF_REPO = 'gbyhoward-star/eko-ai-data', TKEY = 'eko_gh_token', RKEY = 'eko_gh_repo';
-const GH = { repo: sessionStorage.getItem(RKEY) || localStorage.getItem(RKEY) || DEF_REPO, token: sessionStorage.getItem(TKEY) || localStorage.getItem(TKEY) || '', ok: false, err: '' };
-let CS = null, TPL = null, POLL = null;   // CS：目前個案從後端讀到的資料
-const b64e = (t) => { const u = new TextEncoder().encode(t); let s = ''; u.forEach((c) => { s += String.fromCharCode(c); }); return btoa(s); };
-async function gh(method, pth, body) {
-  const r = await fetch(GH_API + '/repos/' + GH.repo + (pth ? '/contents/' + pth : ''), { method, cache: 'no-store', headers: Object.assign({ Authorization: 'Bearer ' + GH.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
-  if (r.status === 404) return null;
-  const j = await r.json().catch(() => null); if (!r.ok) throw new Error('GitHub HTTP ' + r.status + (j && j.message ? '：' + j.message : '')); return j;
+// 個案後端（短期登入工作階段；私有資料由後端讀寫）。網址在 data/backend.json；本機驗收可用 ?case_api=http://127.0.0.1:…
+let CASE_API = '';
+const SES = { tok: '', login: '', exp: 0 };   // 工作階段只放在記憶體：不寫入任何瀏覽器儲存，關頁即失效
+let CS = null, TPL = null, POLL = null;
+(() => { const h = new URLSearchParams(location.hash.slice(1)); if (h.get('s')) { SES.tok = h.get('s'); } if (h.get('login_error')) SES.err = h.get('login_error'); if (h.get('s') || h.get('login_error')) history.replaceState(null, '', location.pathname + location.search); })();
+async function api(method, pth, body) {
+  if (!CASE_API) throw new Error('個案後端尚未部署');
+  const r = await fetch(CASE_API + pth, { method, cache: 'no-store', headers: Object.assign({ Authorization: 'Bearer ' + SES.tok }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => null);
+  if (r.status === 401) { SES.tok = ''; SES.login = ''; throw Object.assign(new Error('請重新登入（工作階段已逾時）'), { auth: true }); }
+  if (!r.ok) throw new Error((j && j.error) || 'HTTP ' + r.status); return j;
 }
-const ghRead = (pth) => ghRaw(pth);
-async function ghRaw(pth) { const r = await fetch(GH_API + '/repos/' + GH.repo + '/contents/' + pth, { cache: 'no-store', headers: { Authorization: 'Bearer ' + GH.token, Accept: 'application/vnd.github.raw+json' } }); if (r.status === 404) return null; if (!r.ok) throw new Error('GitHub HTTP ' + r.status); return r.json(); }
-const ghList = async (pth) => { const j = await gh('GET', pth); return Array.isArray(j) ? j : []; };
-const ghPut = (pth, obj, msg) => gh('PUT', pth, { message: msg, content: b64e(JSON.stringify(obj, null, 1) + '\n') });
-async function connect() {
-  GH.ok = false; GH.err = '';
-  if (!GH.token) { GH.err = '請貼上 token'; return false; }
-  try { const j = await gh('GET', ''); if (!j) throw new Error('找不到 ' + GH.repo + '（或 token 沒有這個 repo 的權限）');
-    if (!j.private) throw new Error(GH.repo + ' 不是私有 repo：個案資料不能放在公開 repo，已停止');
-    if (j.permissions && !j.permissions.push) throw new Error('token 沒有寫入權限（需要 Contents: Read and write）');
-    GH.ok = true; return true; } catch (e) { GH.err = e.message; return false; }
-}
-const newId = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return 'EKO-C-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '-' + Math.random().toString(16).slice(2, 6).toUpperCase(); };
-const revsOf = (ls) => ls.map((f) => (f.name.match(/^r(\d+)\.json$/) || [])[1]).filter(Boolean).map(Number).sort((a, b) => a - b);
-async function loadCase(id) {
-  const [st, ans, rqs] = await Promise.all([ghRead('cases/' + id + '/state.json'), ghList('cases/' + id + '/answers'), ghList('cases/' + id + '/requests')]);
-  const revs = revsOf(ans), last = revs.length ? await ghRead('cases/' + id + '/answers/r' + revs[revs.length - 1] + '.json') : null;
-  CS = { id, st: st || {}, revs, last, reqFiles: rqs.map((f) => f.name).sort(), at: new Date().toISOString() }; return CS;
-}
+async function connect() { if (!SES.tok || !CASE_API) return false; try { const j = await api('GET', '/api/me'); SES.login = j.login; SES.exp = j.exp; return true; } catch (_) { return false; } }
+function login(after) { const ret = new URL(location.href); ret.hash = ''; if (after && after.startsWith('open:')) ret.search = '?case=' + encodeURIComponent(after.slice(5)) + (LOCALHOST && qs.has('case_api') ? '&case_api=' + encodeURIComponent(qs.get('case_api')) : ''); if (after === 'new') ret.searchParams.set('start', 'new'); location.href = CASE_API + '/auth/login?return=' + encodeURIComponent(ret.toString()); }
+async function loadCase(id) { const j = await api('GET', '/api/cases/' + encodeURIComponent(id)); CS = Object.assign(j, { st: j.state || {} }); return CS; }
+const snapOf = () => JSON.parse(JSON.stringify({ profile: S.profile, goals: S.goals, answers: S.answers, facts: S.facts, req: S.req, power: S.power }));
 async function submitCase() {
-  const id = S.caseId || newId(), ans = await ghList('cases/' + id + '/answers'), rev = (revsOf(ans).pop() || 0) + 1;
-  const snap = JSON.parse(JSON.stringify({ profile: S.profile, goals: S.goals, answers: S.answers, facts: S.facts, req: S.req, power: S.power }));
-  await ghPut('cases/' + id + '/answers/r' + rev + '.json', { case_id: id, rev, submitted_at: new Date().toISOString(), by: '網頁', page: location.pathname, st: snap, intake: intakeOf(S), note: '虛構測試資料（TEST-ONLY）' }, id + '：第 ' + rev + ' 版答案');
-  S.caseId = id; S.caseRev = rev; save(); history.replaceState(null, '', '?case=' + encodeURIComponent(id)); return id;
+  const j = S.caseId ? await api('POST', '/api/cases/' + encodeURIComponent(S.caseId) + '/answers', { st: snapOf() }) : await api('POST', '/api/cases', { st: snapOf() });
+  S.caseId = j.id; S.caseRev = j.rev; history.replaceState(null, '', '?case=' + encodeURIComponent(j.id) + (LOCALHOST && qs.has('case_api') ? '&case_api=' + encodeURIComponent(qs.get('case_api')) : '')); return j.id;
 }
-async function submitEvent(eid, ver) {
-  const rev = CS.revs[CS.revs.length - 1], f = Date.now() + '-' + eid + '-v' + ver + '.json';
-  await ghPut('cases/' + CS.id + '/requests/' + f, { case_id: CS.id, event_id: eid, version: ver, answers_rev: rev, submitted_at: new Date().toISOString(), by: '網頁' }, CS.id + '：送入受控事件 ' + eid + ' v' + ver);
-  return f;
-}
+async function submitEvent(eid, ver) { const j = await api('POST', '/api/cases/' + encodeURIComponent(CS.id) + '/events', { event_id: eid, version: ver }); return j.file; }
 const ST_LBL = { done: ['完成', 'ok'], duplicate: ['重送同版本：不重複處理', ''], waiting_baseline: ['等待基準報告', ''], retry: ['引擎暫時錯誤，下一輪重試', ''], rejected: ['無法處理', ''] };
 const SRC2 = (v) => /^engine/.test(v || '') ? `<span class="tag live">引擎</span>` : v === 'pending' ? '<span class="tag">待查證：引擎未提供</span>' : '<span class="tag">前端補充</span>';
 function baseBox(B, label) {
@@ -212,7 +193,7 @@ function baseBox(B, label) {
     <p><span class="k">依據</span> ${SRC2(m.src && m.src.basis)}</p>${(m.basis || []).length ? `<ul style="margin:0 0 6px;padding-left:20px">${m.basis.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="mut">引擎回應沒有依據欄位（待查證）</p>'}
     ${(m.needs || []).length ? `<p><span class="k">引擎列出還需要補的資料</span> <span class="tag live">引擎</span></p><ul style="margin:0 0 6px;padding-left:20px">${m.needs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     <p><span class="k">建議行動</span> ${SRC2(m.src && m.src.action)}</p>${(m.actions || []).length ? `<ul style="margin:0 0 6px;padding-left:20px">${m.actions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="mut">—</p>'}
-    <p class="mut">引擎：${esc(B.label)}・版本：${esc(m.version || '引擎未回傳版本（待查證）')}${B.engine && B.engine.schema ? '・紀錄格式 ' + esc(B.engine.schema) : ''}・回應雜湊 ${esc((B.engine.response_sha256 || '').slice(0, 12))}</p>
+    <p class="mut">引擎：${esc(B.label)}・版本：${esc(m.version || '引擎未回傳版本（待確認）')}${B.engine && B.engine.schema ? '・紀錄格式 ' + esc(B.engine.schema) : ''}${m.bridge_version ? '・Bridge 對照表 ' + esc(m.bridge_version) + (m.bridge_commit ? '（' + esc(m.bridge_commit) + '）' : '') + '，不是規則引擎版本' : ''}・回應雜湊 ${esc((B.engine.response_sha256 || '').slice(0, 12))}</p>
     <div class="nav" style="margin:8px 0 0"><button data-act="case-report" data-rev="${B.rev}">看完整基準報告</button></div></div>`;
 }
 function alertCard(rv, st) {
@@ -229,7 +210,8 @@ function alertCard(rv, st) {
       <tr><td>方向</td><td>${esc(bd.direction || '—')}</td><td>${esc(ad ? ad.direction : '未重算')}</td></tr>
       <tr><td>依據</td><td class="sm">${esc((bd.basis || []).join('；') || '—')}</td><td class="sm">${esc(ad ? (ad.basis || []).join('；') || '—' : '—')}</td></tr>
       <tr><td>引擎要求補的資料</td><td class="sm">${esc((bd.needs || []).join('；') || '—')}</td><td class="sm">${esc(ad ? (ad.needs || []).join('；') || '—' : '—')}</td></tr>
-      <tr><td>引擎版本</td><td class="sm">${esc(bd.version || '未回傳（待查證）')}</td><td class="sm">${esc(ad ? ad.version || '未回傳（待查證）' : '—')}</td></tr></tbody></table></div>
+      <tr><td>引擎重新比較的結論與理由</td><td class="sm">—</td><td class="sm">${esc(d ? (d.conclusion || '') + (d.reasons.length ? '：' + d.reasons.join('、') : '') : '—')}</td></tr>
+      <tr><td>引擎版本</td><td class="sm">${esc(bd.version || '未回傳（待確認）')}</td><td class="sm">${esc(ad ? ad.version || '未回傳（待確認）' : '—')}</td></tr></tbody></table></div>
     <div><p class="k">請誰查什麼</p>${n ? `<ul style="margin:0;padding-left:20px">${n.actions.map((a) => `<li>請「${esc(a.who)}」${esc(a.what)}；${esc(a.then)} <span class="tag">交辦職能：草案</span></li>`).join('')}</ul>` : '<p class="mut">不需交辦（沒有通知）。</p>'}
       ${n && (n.engine_needs || []).length ? `<p class="sm">引擎列出的補件：${esc(n.engine_needs.join('；'))} <span class="tag live">引擎</span></p>` : ''}${(rv.pending || []).length ? `<p class="sm mut">仍待查：${esc(rv.pending.join('；'))}</p>` : ''}</div>
     <div><p class="k">證據來源</p><ul class="sm" style="margin:0;padding-left:20px"><li>基準：第 ${esc(rv.baseline_ref.rev)} 版答案（送出 ${esc(new Date(rv.baseline_ref.submitted_at).toLocaleString('zh-TW'))}），${esc(rv.baseline_ref.label)}，回應雜湊 ${esc(rv.baseline_ref.response_sha256.slice(0, 12))}</li>
@@ -239,11 +221,9 @@ function alertCard(rv, st) {
   </div></article>`;
 }
 function vConn() {
-  return `<h2>連線到個案資料（私有）</h2><p>個案的答案、基準報告和警報存放在私有 repo，只有持有 token 的人讀得到。token 只存在這個分頁${localStorage.getItem(TKEY) ? '（以及您勾選記住的這台瀏覽器）' : ''}，不會寫進任何檔案。</p>
-  <div class="g2"><label class="f">資料 repo<input id="gh-repo" value="${esc(GH.repo)}"></label><label class="f">GitHub fine-grained token<input id="gh-token" type="password" autocomplete="off" value="${esc(GH.token)}" placeholder="github_pat_…"></label></div>
-  <label class="opt"><input type="checkbox" id="gh-rem"${localStorage.getItem(TKEY) ? ' checked' : ''}><span>在這台瀏覽器記住（共用電腦請勿勾選）</span></label>
-  <p class="sm mut">token 設定：只選這一個 repo，權限 Contents: Read and write。</p>${GH.err ? `<p class="warn sm">${esc(GH.err)}</p>` : ''}
-  <div class="nav"><button data-go="home">回首頁</button><button class="p" data-act="gh-connect">連線</button></div>`;
+  return `<h2>登入以使用個案流程</h2><p>個案的答案、基準報告和警報存放在私有資料區，由後端驗證身分與個案權限後才讀寫。登入後的工作階段約 2 小時，只存在這個分頁的記憶體，關閉頁面即失效；頁面不保存任何憑證。</p>
+  ${SES.err ? `<p class="warn sm">${esc(SES.err)}</p>` : ''}${CASE_API ? '' : '<p class="warn sm">個案後端尚未部署，目前無法登入。</p>'}
+  <div class="nav"><button data-go="home">回首頁</button><button class="p" data-act="login"${CASE_API ? '' : ' disabled'}>用 GitHub 帳號登入</button></div>`;
 }
 function vCase() {
   if (!CS) return '<p style="padding:30px 0">讀取個案中…</p>';
@@ -251,7 +231,7 @@ function vCase() {
   const rq = CS.reqFiles.map((f) => [f, (st.requests || {})[f]]), rvs = (st.reevals || []).slice().reverse(), canEv = cur && cur.status === 'ok';
   const steps = [['填答並建立基準', CS.revs.length > 0 && cur && cur.status === 'ok'], ['送入測試事件', rq.length > 0], ['背景處理', rq.length > 0 && rq.every(([, r]) => r && ['done', 'duplicate', 'rejected'].includes(r.status))], ['看警報與重評', rvs.length > 0]];
   return `<h2 style="margin-top:24px">${esc(pf.name || '未命名企業')}｜個案 ${esc(CS.id)}</h2><div class="steps">${steps.map(([t, d]) => `<span class="${d ? 'done' : ''}">${esc(t)}</span>`).join('')}</div>
-  <p class="sm mut">資料：${esc(GH.repo)}（私有）・讀取時間 ${esc(new Date(CS.at).toLocaleTimeString('zh-TW'))}・背景程序最後更新 ${st.updated_at ? esc(new Date(st.updated_at).toLocaleString('zh-TW')) : '尚未處理'}・此頁每 15 秒自動重新讀取</p>
+  <p class="sm mut">登入：${esc(SES.login)}・資料：私有（經後端存取）・讀取時間 ${esc(new Date(CS.at).toLocaleTimeString('zh-TW'))}・背景程序最後更新 ${st.updated_at ? esc(new Date(st.updated_at).toLocaleString('zh-TW')) : '尚未處理'}・此頁每 15 秒自動重新讀取</p>
   <h2>1. 答案與基準報告</h2><p class="sm">已送出 ${CS.revs.length} 版答案${CS.revs.length ? '（' + CS.revs.map((r) => '第 ' + r + ' 版' + (B[r] && B[r].status === 'ok' ? '：基準完成' : '')).join('、') + '）' : ''}。</p>
   ${baseBox(cur, '目前基準')}${prevB && prevB.status === 'ok' ? `<p class="sm" style="margin-top:8px">與上一版（第 ${prevB.rev} 版）比較：${esc(prevB.summary.direction)} → ${esc(cur && cur.summary ? cur.summary.direction : '—')}</p>` : ''}
   <div class="nav" style="margin:10px 0"><button data-act="case-edit">修改答案並建立新版基準</button></div>
@@ -267,24 +247,22 @@ function vCase() {
 }
 async function openCase(id) {
   clearInterval(POLL); S.caseId = id; S.view = 'case'; save(); CS = null; render();
-  try { if (!TPL) TPL = (await fetch('data/event-templates.json').then((r) => r.json())).templates; await loadCase(id); } catch (e) { $('#app').innerHTML = `<p class="warn">讀取個案失敗：${esc(e.message)}</p><div class="nav"><button data-go="conn">重新連線</button></div>`; return; }
+  try { if (!TPL) TPL = (await fetch('data/event-templates.json').then((r) => r.json())).templates; await loadCase(id); } catch (e) { if (e.auth) { S.after = 'open:' + id; return go('conn'); } $('#app').innerHTML = `<p class="warn">讀取個案失敗：${esc(e.message)}</p><div class="nav"><button data-go="home">回首頁</button></div>`; return; }
   render(); POLL = setInterval(async () => { if (S.view !== 'case' || document.hidden) return; const a = document.activeElement; if (a && ['INPUT', 'SELECT'].includes(a.tagName)) return; try { await loadCase(S.caseId); render(); } catch (_) {} }, 15000);
 }
 async function caseReport(rev) {
-  const A = await ghRead('cases/' + CS.id + '/answers/r' + rev + '.json'), BF = await ghRead('cases/' + CS.id + '/baseline-r' + rev + '.json'), st = A.st, R = compute(st);
+  const BF = await api('GET', '/api/cases/' + encodeURIComponent(CS.id) + '/baseline/' + rev), st = rev === CS.revs[CS.revs.length - 1] && CS.last ? CS.last.st : (await api('GET', '/api/cases/' + encodeURIComponent(CS.id))).last.st, R = compute(st);
   const E = Object.assign(EKO_CORE.adapt(BF.response), { api: BF.meta.api, mode: BF.meta.mock ? 'mock' : 'live' }), U = urgentOf(st, R), M = bmActionOf(st, R, E), L = linkOf(R, E, U);
   S.runs.push({ at: BF.at, st, R, E, U, M, L, case: CS.id, rev }); if (S.runs.length > 12) S.runs.shift(); S.tab = 'sum'; go('report');
 }
 async function loadSample() { const fx = await fetch('data/test-firms.json').then((r) => r.json()); const f = fx.firms[0].engine_request; S.profile = { name: f.profile.name, industry: f.profile.industry, region: f.profile.region, size: f.profile.size || 'm', bigCust: f.profile.bigCust || '', focus: f.profile.focus || '' }; S.answers = Object.assign({}, f.intake.answers); S.goals = { ipPrimary: f.intake.goals.ipPrimary, horizon: f.intake.goals.horizon, sca: f.intake.goals.sca || [] }; save(); S.facts = {}; S.req = { on: '', pct: '', date: '', text: '' }; S.power = { kwh: '', self: '', ppa: '', rec: '', recFrom: '' }; save(); return go('profile'); }
 function render() {
-  const v = S.view, cm = S.caseMode && GH.ok; $('#status').innerHTML = cm ? `EKO AI 內部測試版・個案流程・引擎：EKO 測試引擎（由背景程序呼叫）・資料：${esc(GH.repo)}（私有）${S.caseId ? '・個案 ' + esc(S.caseId) : ''}` : `EKO AI 內部測試版・引擎：${LIVE ? 'EKO 測試規則服務（' + esc(API.replace('https://', '')) + '）' : '測試替身（不是 EKO 建議）'}・${esc(dataNotice)}・<a href="alerts.html" style="color:#fff">市場事件與警報</a>`;
+  const v = S.view, cm = S.caseMode && SES.login; $('#status').innerHTML = cm ? `EKO AI 內部測試版・個案流程・引擎：EKO 測試引擎（由背景程序呼叫）・登入 ${esc(SES.login)}${S.caseId ? '・個案 ' + esc(S.caseId) : ''}` : `EKO AI 內部測試版・引擎：${LIVE ? 'EKO 測試規則服務（' + esc(API.replace('https://', '')) + '）' : '測試替身（不是 EKO 建議）'}・${esc(dataNotice)}・<a href="alerts.html" style="color:#fff">市場事件與警報</a>`;
   $('#app').innerHTML = v === 'home' ? vHome() : v === 'conn' ? vConn() : v === 'case' ? vCase() : v === 'profile' ? vProfile() : /^s[0-4]$/.test(v) ? vSec(Number(v[1])) : v === 'bridge' ? vBridge() : vReport();
 }
 function go(v) { S.view = v; save(); render(); scrollTo(0, 0); }
 document.addEventListener('change', (e) => {
   const t0 = e.target;
-  if (t0.id === 'gh-repo') { GH.repo = t0.value.trim(); return; }
-  if (t0.id === 'gh-token') { GH.token = t0.value.trim(); return; }
   if (t0.id === 'ev-id') { S.evId = t0.value; save(); return render(); }
   if (t0.id === 'ev-ver') { S.evVer = t0.value.trim(); save(); return; }
   const t = e.target, id = t.id, P = { 'p-name': ['profile', 'name'], 'p-industry': ['profile', 'industry'], 'p-region': ['profile', 'region'], 'p-size': ['profile', 'size'], 'p-big': ['profile', 'bigCust'], 'p-focus': ['profile', 'focus'], 'g-ip': ['goals', 'ipPrimary'], 'g-hz': ['goals', 'horizon'], 'r-on': ['req', 'on'], 'r-pct': ['req', 'pct'], 'r-date': ['req', 'date'], 'w-kwh': ['power', 'kwh'], 'w-self': ['power', 'self'], 'w-ppa': ['power', 'ppa'], 'w-rec': ['power', 'rec'], 'w-from': ['power', 'recFrom'] };
@@ -298,13 +276,10 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.act === 'plain') { S.caseMode = false; save(); }
   if (b.dataset.go) { if (b.dataset.go !== 'case') clearInterval(POLL); return go(b.dataset.go); }
   if (b.dataset.tab) { S.tab = b.dataset.tab; save(); return render(); }
-  if (b.dataset.act === 'case-new') { S.caseMode = true; S.caseId = ''; S.caseRev = 0; save(); if (!GH.ok && !(await connect())) { S.after = 'new'; return go('conn'); } return loadSample(); }
-  if (b.dataset.act === 'case-open') { S.caseMode = true; save(); if (!GH.ok && !(await connect())) { S.after = 'open:' + b.dataset.id; return go('conn'); } return openCase(b.dataset.id); }
-  if (b.dataset.act === 'case-list') { if (!GH.ok && !(await connect())) { S.after = 'list'; return go('conn'); } const ls = (await ghList('cases')).filter((x) => x.type === 'dir').map((x) => x.name).sort().reverse(); $('#case-list').innerHTML = ls.length ? `<div class="nav" style="margin:10px 0 0">${ls.slice(0, 12).map((x) => `<button data-act="case-open" data-id="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '<p class="sm mut">尚無個案。</p>'; return; }
-  if (b.dataset.act === 'gh-connect') { GH.repo = ($('#gh-repo') || {}).value?.trim() || GH.repo; GH.token = ($('#gh-token') || {}).value?.trim() || ''; b.disabled = true; b.textContent = '連線中…';
-    if (!(await connect())) return render();
-    sessionStorage.setItem(TKEY, GH.token); sessionStorage.setItem(RKEY, GH.repo); if (($('#gh-rem') || {}).checked) { localStorage.setItem(TKEY, GH.token); localStorage.setItem(RKEY, GH.repo); } else localStorage.removeItem(TKEY);
-    const a = S.after || ''; S.after = ''; S.caseMode = true; save(); if (a === 'new') return loadSample(); if (a.startsWith('open:')) return openCase(a.slice(5)); if (S.caseId) return openCase(S.caseId); return go('home'); }
+  if (b.dataset.act === 'case-new') { S.caseMode = true; S.caseId = ''; S.caseRev = 0; save(); if (!SES.login && !(await connect())) { S.after = 'new'; return go('conn'); } return loadSample(); }
+  if (b.dataset.act === 'case-open') { S.caseMode = true; save(); if (!SES.login && !(await connect())) { S.after = 'open:' + b.dataset.id; return go('conn'); } return openCase(b.dataset.id); }
+  if (b.dataset.act === 'case-list') { if (!SES.login && !(await connect())) { S.after = 'list'; return go('conn'); } const ls = (await api('GET', '/api/cases')).cases; $('#case-list').innerHTML = ls.length ? `<div class="nav" style="margin:10px 0 0">${ls.map((x) => `<button data-act="case-open" data-id="${esc(x.id)}">${esc(x.id)}・${esc(x.name || '')}</button>`).join('')}</div>` : '<p class="sm mut">您還沒有個案。</p>'; return; }
+  if (b.dataset.act === 'login') { return login(S.after || ''); }
   if (b.dataset.act === 'case-edit') { clearInterval(POLL); const L0 = CS && CS.last; if (L0) { Object.assign(S, JSON.parse(JSON.stringify({ profile: L0.st.profile, goals: L0.st.goals, answers: L0.st.answers, facts: L0.st.facts || {}, req: L0.st.req, power: L0.st.power }))); } S.caseMode = true; save(); return go('profile'); }
   if (b.dataset.act === 'case-reload') { await loadCase(S.caseId); return render(); }
   if (b.dataset.act === 'case-report') { b.disabled = true; try { await caseReport(Number(b.dataset.rev)); } catch (err) { b.disabled = false; alert('讀取基準報告失敗：' + err.message); } return; }
@@ -317,12 +292,20 @@ document.addEventListener('click', async (e) => {
     const m = $('#gen-msg'), miss = []; if (!S.profile.name) miss.push('公司名稱'); if (!S.profile.industry) miss.push('產業'); if (!S.goals.ipPrimary) miss.push('最優先的創新成果');
     if (miss.length) { m.innerHTML = `<span class="warn">還需要：${esc(miss.join('、'))}</span>`; return; }
     if (S.caseMode) { if (!S.profile.focus) { m.innerHTML = '<span class="warn">還需要：目前主要的競爭方式（EKO 引擎必填）</span>'; return; }
-      if (!GH.ok && !(await connect())) { S.after = ''; return go('conn'); }
-      b.disabled = true; b.textContent = '送出中…'; try { const id = await submitCase(); return openCase(id); } catch (err) { b.disabled = false; b.textContent = '再試一次'; m.innerHTML = `<span class="warn">送出失敗：${esc(err.message)}。您的答案都已保存在這台瀏覽器。</span>`; return; } }
+      if (!SES.login && !(await connect())) { S.after = S.caseId ? 'open:' + S.caseId : 'new'; return go('conn'); }
+      b.disabled = true; b.textContent = '送出中…'; try { const id = await submitCase(); return openCase(id); } catch (err) { b.disabled = false; b.textContent = '再試一次'; m.innerHTML = `<span class="warn">送出失敗：${esc(err.message)}。答案還在這個頁面上，${err.auth ? '請另開分頁登入後' : ''}再按一次即可。</span>`; return; } }
     b.disabled = true; b.textContent = '分析中…'; const R = compute(S);
     try { const E = await engine(S, R), U = urgentOf(S, R), M = bmActionOf(S, R, E), L = linkOf(R, E, U); S.runs.push({ at: new Date().toISOString(), st: JSON.parse(JSON.stringify({ profile: S.profile, goals: S.goals, answers: S.answers, req: S.req, power: S.power })), R, E, U, M, L }); if (S.runs.length > 12) S.runs.shift(); S.tab = 'sum'; go('report'); }
     catch (err) { b.disabled = false; b.textContent = '再試一次'; m.innerHTML = `<span class="warn">無法產生報告：連不上或被 EKO 測試規則服務拒絕（${esc(err.message)}）。您的答案都已保存。</span>`; }
   }
 });
-Promise.all([fetch('data/q37.json').then((r) => r.json()), fetch('data/codes.json').then((r) => r.json())]).then(([q, c]) => { D = q; C = c; S = load(); if (location.hash === '#report' && S.runs.length) S.view = 'report'; const cid = qs.get('case'); if (cid && /^EKO-C-[0-9A-Za-z-]+$/.test(cid)) { S.caseMode = true; S.caseId = cid; connect().then((okc) => { if (okc) openCase(cid); else { S.after = 'open:' + cid; go('conn'); } }); return; } if (S.view === 'case' || S.view === 'conn') S.view = 'home'; render(); }).catch((e) => { $('#app').innerHTML = '<p class="warn">題目資料讀取失敗：' + esc(e) + '</p>'; });
+Promise.all([fetch('data/q37.json').then((r) => r.json()), fetch('data/codes.json').then((r) => r.json())]).then(([q, c]) => { D = q; C = c; S = load(); if (location.hash === '#report' && S.runs.length) S.view = 'report'; const cid = qs.get('case');
+    const boot = async () => { try { const bj = await fetch('data/backend.json', { cache: 'no-store' }).then((r) => r.json()); CASE_API = (bj.case_api || '').replace(/\/$/, ''); } catch (_) {}
+      if (LOCALHOST && qs.has('case_api')) { try { const u = new URL(qs.get('case_api')); if (['localhost', '127.0.0.1'].includes(u.hostname)) CASE_API = u.origin; } catch (_) {} }
+      const okc = await connect();
+      if (cid && /^EKO-C-[0-9A-Za-z-]+$/.test(cid)) { S.caseMode = true; S.caseId = cid; if (okc) return openCase(cid); S.after = 'open:' + cid; return go('conn'); }
+      if (SES.err) { S.caseMode = true; S.after = qs.get('start') === 'new' ? 'new' : ''; return go('conn'); }
+      if (qs.get('start') === 'new' && okc) { S.caseMode = true; S.caseId = ''; history.replaceState(null, '', location.pathname); return loadSample(); }
+      if (S.view === 'case' || S.view === 'conn') S.view = 'home'; render(); };
+    boot(); return; }).catch((e) => { $('#app').innerHTML = '<p class="warn">題目資料讀取失敗：' + esc(e) + '</p>'; });
 }

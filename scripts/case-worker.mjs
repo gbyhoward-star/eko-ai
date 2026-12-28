@@ -32,7 +32,7 @@ async function gen(intake, prev) {
   return { j, meta: { api: API, at: now(), status: r.status, request_sha256: sha(body), response_sha256: sha(t), engine_version: K.adapt(j, hv).version, version_source: K.adapt(j, hv).src.version, schema: (j.ledger || {}).schema || null, mock: !!j.MOCK } };
 }
 const label = (m) => (m.mock ? '模擬引擎（本機驗收，不是 EKO 規則）' : 'EKO 測試引擎 ' + m.api.replace('https://', '')) + '，' + m.at;
-const summ = (j) => { const a = K.adapt(j); return { direction: a.direction, decision: a.decision, basis: a.basis, needs: a.needs, actions: a.engine_action, version: a.version, src: a.src, sample: a.sample }; };
+const summ = (j) => { const a = K.adapt(j); return { direction: a.direction, decision: a.decision, basis: a.basis, needs: a.needs, actions: a.engine_action, version: a.version, src: a.src, sample: a.sample, bridge_version: a.bridge_version, bridge_commit: a.bridge_commit }; };
 
 // 對照企業（康和，虛構）：基準快取一次
 const KF = FX.firms.find((f) => f.id === 'KANGHE');

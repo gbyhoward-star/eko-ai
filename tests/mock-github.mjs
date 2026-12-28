@@ -2,7 +2,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
 const DATA = path.resolve(process.env.DATA_DIR || '/tmp/eko-data'), TOKEN = process.env.MOCK_TOKEN || 'test-token', REPO = process.env.MOCK_REPO || 'gbyhoward-star/eko-ai-data';
 const PRIVATE = process.env.MOCK_PUBLIC !== '1', LOG = process.env.MOCK_GH_LOG || '/tmp/eko-mock-gh.jsonl';
-fs.mkdirSync(DATA, { recursive: true });
+fs.mkdirSync(DATA, { recursive: true }); let CUR = process.env.MOCK_LOGIN || 'gbyhoward-star';
 const H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, accept, x-github-api-version', 'access-control-allow-methods': 'GET, PUT, OPTIONS' };
 const sha = (b) => crypto.createHash('sha1').update(b).digest('hex');
 http.createServer(async (q, s) => {
@@ -10,6 +10,11 @@ http.createServer(async (q, s) => {
   const J = (o, st = 200) => { s.writeHead(st, Object.assign({ 'content-type': 'application/json' }, H)); s.end(JSON.stringify(o)); };
   if (q.method === 'OPTIONS') { s.writeHead(204, H); return s.end(); }
   fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), m: q.method, p: u.pathname }) + '\n');
+  // 模擬 GitHub OAuth：/__login?as=<帳號> 設定下一次登入的帳號
+  if (u.pathname === '/__login') { CUR = u.searchParams.get('as') || CUR; return J({ as: CUR }); }
+  if (u.pathname === '/login/oauth/authorize') { const r = new URL(u.searchParams.get('redirect_uri')); r.searchParams.set('code', 'code-' + CUR); r.searchParams.set('state', u.searchParams.get('state')); s.writeHead(302, { location: r.toString() }); return s.end(); }
+  if (u.pathname === '/login/oauth/access_token') { const j = JSON.parse(b || '{}'); if (j.client_secret !== 'oauth-secret' || !String(j.code).startsWith('code-')) return J({ error: 'bad_verification_code' }); return J({ access_token: 'u-' + String(j.code).slice(5), token_type: 'bearer' }); }
+  if (u.pathname === '/user') { const t = (q.headers.authorization || '').replace('Bearer ', ''); return t.startsWith('u-') ? J({ login: t.slice(2) }) : J({ message: 'Bad credentials' }, 401); }
   if (q.headers.authorization !== 'Bearer ' + TOKEN) return J({ message: 'Bad credentials' }, 401);
   const pre = '/repos/' + REPO; if (!u.pathname.startsWith(pre)) return J({ message: 'Not Found' }, 404);
   const rest = decodeURIComponent(u.pathname.slice(pre.length));

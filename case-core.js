@@ -43,7 +43,7 @@ var EKO_CORE = (function () {
     var eb = pick(j, BASIS), ea = pick(j, ACTION), ev = pick(j, VERSION), dir = dirOf(j), ver = ev ? ev.v : headerVersion || null;
     var str = function (x) { return typeof x === 'string' ? x : (x && (x.text || x.label || x.title)) || JSON.stringify(x); };
     var needs = get(j, 'assessment.main.result.decision.needs') || [];
-    return { mode: j && j.MOCK ? 'mock' : 'live', needs: [].concat(needs).map(str), schema: get(j, 'ledger.schema') || null, sample: get(j, 'report.evidence.main.basis') || null, dim: top ? TH[top.theme] || null : null, direction: dir || '（回應中找不到方向欄位）', decision: res && res.decision ? res.decision.type : null,
+    return { mode: j && j.MOCK ? 'mock' : 'live', needs: [].concat(needs).map(str), schema: get(j, 'ledger.schema') || null, bridge_version: get(j, 'report.bridge.version') || get(j, 'bridgeNow.version') || null, bridge_commit: get(j, 'report.bridge.source.commit') || null, sample: get(j, 'report.evidence.main.basis') || null, dim: top ? TH[top.theme] || null : null, direction: dir || '（回應中找不到方向欄位）', decision: res && res.decision ? res.decision.type : null,
       basis: eb ? [].concat(eb.v).map(str).slice(0, 6) : [], engine_action: ea ? [].concat(ea.v).map(str).slice(0, 4) : null, version: ver,
       src: { direction: dir ? 'engine:assessment.main.result' : 'pending', basis: eb ? 'engine:' + eb.path : 'pending', action: ea ? 'engine:' + ea.path : 'frontend', version: ev ? 'engine:' + ev.path : headerVersion ? 'engine:header x-eko-version' : 'pending' }, keys: Object.keys(j || {}) };
   }

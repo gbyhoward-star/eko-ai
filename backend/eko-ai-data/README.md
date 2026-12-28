@@ -8,4 +8,6 @@ EKO 個案流程的資料 repo：網頁（https://gbyhoward-star.github.io/eko-a
 - `cases/<個案>/state.json`：基準摘要、事件處理狀態、重評前後對照、通知、對照個案（康和）判斷、處理紀錄
 - `control/KANGHE-baseline.json`：對照企業康和（虛構）的基準
 
+網頁不直接存取這個 repo：由個案後端（`backend/case-api`，Cloudflare Workers）驗證登入與個案擁有者後代為讀寫。背景程序的程式固定在 repo 變數 `EKO_CODE_REF`（已審查 commit 的 40 碼 SHA）。
+
 只放虛構測試資料。repo 必須保持私有；網頁偵測到 repo 是公開的會拒絕寫入。

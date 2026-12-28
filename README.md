@@ -33,4 +33,10 @@
 | `tests/case-flow.py` | 本機完整流程驗收（模擬 GitHub＋模擬引擎） |
 | `tests/case-engine-diag.result.txt` | 背景程序以真實引擎試跑的結果 |
 
-個案資料（答案、基準報告、警報）只存放在私有 repo `gbyhoward-star/eko-ai-data`，網頁以使用者貼上的 fine-grained token（只限該 repo、Contents 讀寫）存取；repo 若是公開的，網頁拒絕寫入。
+個案資料（答案、基準報告、警報）只存放在私有 repo `gbyhoward-star/eko-ai-data`。網頁不持有任何憑證：使用者以 GitHub 帳號登入個案後端（`backend/case-api`，Cloudflare Workers），後端簽發約 2 小時的工作階段（只放在頁面記憶體、不寫入瀏覽器儲存），並在每次讀寫前確認個案擁有者；私有資料的憑證只在後端。後端網址設定在 `data/backend.json`。
+
+| 檔案 | 用途 |
+|---|---|
+| `backend/case-api/` | 個案後端：登入（GitHub OAuth，只允許名單內帳號）、個案權限、讀寫私有資料、只接受受控事件範本；引擎輸入由後端以 case-core.js 重組 |
+| `.github/workflows/eko-case-api-deploy.yml` | 手動部署個案後端（Cloudflare Workers） |
+| `tests/q26-q37-diag.result.txt` | Q26–Q37 是否被引擎採用的實測 |
