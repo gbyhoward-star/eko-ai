@@ -19,12 +19,12 @@ button:focus-visible{outline:3px solid var(--emd);outline-offset:2px}
 <main class="w">
 <h1>市場事件進來，受影響的企業收到策略警報</h1>
 <p>背景排程（GitHub Actions，每小時）讀取受控測試事件，對虛構測試企業依同一份基準判斷適用性與證據等級；只有證據達標才呼叫 EKO 測試規則服務重評，並寫入通知。企業頁關閉時也會處理。</p>
-<p class="box sm" style="margin-top:10px"><b>測試狀態</b>：<b>只支援兩家虛構測試企業</b>（北辰電子、康和製藥）；事件為受控測試輸入，<b>目前只能人工提交</b>（修改 <code>eko-events.json</code>），尚無自動接收的外部來源。引擎標示見每筆結果（實際引擎或模擬引擎）。問卷與報告的前端待 Maggie 同意公開後再上線；使用者自行填寫的企業目前仍在開頁時處理，列為待完成。</p>
+<p class="box sm" style="margin-top:10px"><b>測試狀態</b>：<b>只支援兩家虛構測試企業</b>（北辰電子、康和製藥）；事件為受控測試輸入，<b>目前只能人工提交</b>（修改 <code>eko-events.json</code>），尚無自動接收的外部來源。引擎標示見每筆結果（實際引擎或模擬引擎）。問卷與報告已上線於<a href="./">首頁</a>（本 repo 自建前端），報告目前以測試替身產生、真實引擎待驗收；使用者在首頁填寫的企業尚未接入背景警報，警報只處理上述兩家。</p>
 <div class="nav" role="group" aria-label="企業"><button id="t-BEICHEN" aria-pressed="true">北辰電子（虛構）</button><button id="t-KANGHE" aria-pressed="false">康和製藥（虛構）</button><button id="t-ops" aria-pressed="false">事件與處理紀錄</button></div>
 <section id="firm"></section>
 <section id="ops" hidden>
 <h2>受控測試事件</h2><div class="scroll"><table><thead><tr><th>事件</th><th>類型</th><th>來源與時間</th><th>適用範圍</th><th>證據</th></tr></thead><tbody id="ev"></tbody></table></div>
-<h2>待重評（引擎暫時錯誤，下一輪重試）</h2><div class="scroll"><table><thead><tr><th>項目</th><th>次數</th><th>最近錯誤</th><th>最近時間</th></tr></thead><tbody id="pd"></tbody></table></div>
+<h2>待重評與已停止重試</h2><p class="sm mut">引擎暫時錯誤的項目下一輪重試；標示「已停止重試」的項目不再重試，只保留紀錄。</p><div class="scroll"><table><thead><tr><th>項目</th><th>次數</th><th>最近錯誤</th><th>最近時間</th></tr></thead><tbody id="pd"></tbody></table></div>
 <h2>處理紀錄</h2><div class="scroll"><table><tbody id="lg"></tbody></table></div>
 </section>
 </main>
@@ -38,7 +38,9 @@ function firm(id) {
   const b = (D.baselines || {})[id] || {}, rv = (D.reevals || []).filter((r) => r.firm === id), ns = (D.notices || []).filter((n) => n.firm === id).sort((a, c) => String(c.at).localeCompare(String(a.at)));
   const pend = Object.entries(D.pending || {}).filter(([k]) => k.startsWith(id + '__'));
   $('firm').innerHTML = `<h2>${esc(rv[0] ? rv[0].firm_name : id)}</h2><p class="sm">目前基準：<b>${esc(b.direction || '尚無')}</b>　<span class="mut">${esc(b.label || '')}</span></p>
-  ${pend.length ? `<p class="box sm" style="margin-top:8px">待重評 ${pend.length} 件：引擎暫時錯誤，排程下一輪會重試，結果出來前不發通知。</p>` : ''}
+  ${(() => { const act = pend.filter(([, p]) => p.status !== 'stopped'), stop = pend.filter(([, p]) => p.status === 'stopped');
+    return (act.length ? `<p class="box sm" style="margin-top:8px">待重評 ${act.length} 件：引擎暫時錯誤，排程下一輪會重試，結果出來前不發通知。</p>` : '')
+      + (stop.length ? `<p class="box sm" style="margin-top:8px">已停止重試 ${stop.length} 件（${stop.map(([k]) => esc(k.split('__')[1])).join('、')}）：事件資料格式錯誤，不再送引擎、不發通知；紀錄保留，需改發新版本事件。</p>` : ''); })()}
   <h2>策略警報（${ns.length}）</h2>${ns.map((n) => `<article class="card"><div class="hd"><p class="sm">${esc(LV[n.level] || n.level)}・事件 ${esc(n.event)}・${tm(n.at)}・由背景排程處理</p><h3>${esc(n.title)}</h3></div><div class="bd">
     <div><p class="q">發生了什麼</p><p>${esc(n.what)}</p><p class="sm mut">來源：${esc(n.source)}・證據 ${esc(n.evidence)}${n.effective_at ? '・生效 ' + esc(n.effective_at) : ''}</p></div>
     <div><p class="q">為什麼跟我有關</p><p>${esc(n.why)}</p></div><div><p class="q">可能受影響的商模元素</p><p>${esc((n.elements || []).join('、'))}</p></div>
