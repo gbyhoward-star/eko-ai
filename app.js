@@ -51,7 +51,8 @@ function testDouble(st, R) {   // 測試替身：只用來驗證前端，不代�
   const ds = Object.entries(R.dims).filter(([, d]) => d.mean != null).sort((a, b) => a[1].mean - b[1].mean);
   if (!ds.length) return { mode: 'test', direction: '資料不足，無法判定方向', decision: 'insufficient' };
   const low = ds[0], high = ds[ds.length - 1], focus = (C.FOCUS.find((x) => x[0] === (st.profile.focus || '')) || [])[1];
-  return { mode: 'test', direction: high[1].mean - low[1].mean < 0.3 ? `三構面接近，先維持現有商模並補證據` : `優先強化「${low[1].name}」`, decision: high[1].mean - low[1].mean < 0.3 ? 'test' : 'recommend', basis: [`三構面自評平均：${ds.map(([, d]) => d.name + ' ' + f1(d.mean)).join('、')}`, `最低元素：${R.weakest ? R.weakest.name + ' ' + f1(R.weakest.mean) : '—'}`].concat(focus ? ['企業自選重點：' + focus] : []) };
+  const tie = high[1].mean - low[1].mean < 0.3;
+  return { mode: 'test', dim: tie ? null : low[0], src: { direction: 'test', basis: 'frontend', version: 'none' }, direction: tie ? `三構面接近，先維持現有商模並補證據` : `優先強化「${low[1].name}」`, decision: tie ? 'test' : 'recommend', basis: [`三構面自評平均：${ds.map(([, d]) => d.name + ' ' + f1(d.mean)).join('、')}`, `最低元素：${R.weakest ? R.weakest.name + ' ' + f1(R.weakest.mean) : '—'}`].concat(focus ? ['企業自選重點：' + focus] : []) };
 }
 const intakeOf = (st, b) => {   // 依現行網頁送出的欄位組成（待已核准的 API 規格確認）
   const it = { profile: Object.assign({}, st.profile), facts: {}, answers: Object.fromEntries(Object.entries(st.answers).filter(([, v]) => v >= 1)), goals: { ipPrimary: st.goals.ipPrimary, ipSecondary: '', horizon: st.goals.horizon, target: '', lastRound: '', sca: st.goals.sca }, signals: {}, cra: {}, feas: { E: '', T: '', pilot: '' }, sustain: { challenges: {}, items: {}, inventory: '', profile: {} }, m1: { needs: {}, ops: {}, scope: {} } };
@@ -61,20 +62,41 @@ const intakeOf = (st, b) => {   // 依現行網頁送出的欄位組成（待已
   return it;
 };
 const dirOf = (j) => { try { const res = j.assessment.main.result, dc = res.decision, r = res.ranked || [], c = (res.candidates || []).find((x) => x.id === r[0]); const T = { NPDBM: '新產品開發', CRBM: '成本重組', NMPBM: '新市場滲透' }; if (!dc) return null; if (dc.type === 'insufficient') return '排不出方向'; if (!c) return dc.type; return (c.kind === 'maintain' ? '維持現有商業模式' : c.kind === 'strengthen' ? `強化「${T[c.theme] || c.theme}」` : `條件式轉型：加入「${T[c.theme] || c.theme}」`) + (dc.type === 'conditional' ? '（還有條件沒確認）' : dc.type === 'test' ? '（可先試辦）' : ''); } catch (_) { return null; } };
+const pick = (o, paths) => { for (const p of paths) { const v = p.split('.').reduce((a, k) => (a == null ? a : a[k]), o); if (v != null && !(Array.isArray(v) && !v.length)) return { path: p, v }; } return null; };
 async function engine(st, R) {
   if (!LIVE) return testDouble(st, R);
   const body = JSON.stringify({ intake: intakeOf(st, R.b), profile: st.profile, at: new Date().toISOString(), prev: null });
   const r = await fetch(API + '/v1/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error', body }); const j = await r.json().catch(() => null);
   if (!r.ok || !j || j.error) throw new Error((j && j.error) || 'HTTP ' + r.status);
-  return { mode: j.MOCK ? 'mock' : 'live', direction: dirOf(j) || '（回應中找不到方向欄位）', decision: ((j.assessment || {}).main || {}).result ? j.assessment.main.result.decision.type : null, basis: ['依 EKO 測試規則服務（' + API.replace('https://', '') + '）'], keys: Object.keys(j), api: API };
+  const res = ((j.assessment || {}).main || {}).result || null, top = res && (res.candidates || []).find((x) => x.id === (res.ranked || [])[0]);
+  const TH = { NPDBM: 'NPD', CRBM: 'CR', NMPBM: 'NMP' }, ver = j.version || j.engine_version || j.rules_version || null;
+  const ebasis = pick(j, ['assessment.main.result.basis', 'assessment.main.result.reasons', 'assessment.main.result.decision.reasons', 'report.basis']);
+  const eact = pick(j, ['report.first_action', 'report.actions', 'assessment.main.result.next_steps']);
+  const dir = dirOf(j);
+  return { mode: j.MOCK ? 'mock' : 'live', dim: top ? TH[top.theme] || null : null, direction: dir || '（回應中找不到方向欄位）', decision: res && res.decision ? res.decision.type : null,
+    basis: ebasis ? [].concat(ebasis.v).map((x) => typeof x === 'string' ? x : JSON.stringify(x)).slice(0, 6) : [], engine_action: eact ? eact.v : null, version: ver,
+    src: { direction: dir ? 'engine:assessment.main.result' : 'pending', basis: ebasis ? 'engine:' + ebasis.path : 'pending', action: eact ? 'engine:' + eact.path : 'frontend', version: ver ? 'engine' : 'pending' }, keys: Object.keys(j), api: API };
 }
-function actionOf(st, R, E) {
+function urgentOf(st, R) {   // 急迫的外部要求（合規），與商模策略分開
   const b = R.b, dl = b.date || '（客戶未給期限）';
-  if (b.state === 'missing') return { who: '永續／廠務', what: '查齊：' + b.miss.join('、'), then: `決定現有綠電是否足以符合客戶在 ${dl} 前的要求`, why: '再生電力資料不足，EKO 無法判斷資源夠不夠' };
-  if (b.state === 'gap') return { who: '採購＋永續', what: `比較補足約 ${f0(b.gap)} 度綠電的方案（自發自用、購電合約、憑證）的成本與時程`, then: `決定採用哪一種、何時簽約，才趕得上 ${dl}`, why: `現有綠電 ${f0(b.green)} 度，占 ${b.share.toFixed(1)}%，低於客戶要求 ${b.pct}%` };
-  if (b.state === 'enough') return { who: '永續', what: '整理綠電來源與證明文件，準備交給客戶', then: `決定維持現有配置，並是否在 ${dl} 前提早提交`, why: `現有綠電 ${f0(b.green)} 度，占 ${b.share.toFixed(1)}%，已達客戶要求 ${b.pct}%` };
-  const w = R.weakest; if (!w) return { who: '負責策略的主管', what: '補完問卷', then: '再產生報告', why: '答案不足' };
-  return { who: OWN[w.id] || '負責策略的主管', what: `查清楚「${w.name}」（自評 ${f1(w.mean)}）低的原因，列出 1–2 個可在 ${st.goals.horizon || '?'} 個月內試辦的做法`, then: `決定是否把「${w.name}」列為「${E.direction}」的第一個投資項目`, why: `「${w.name}」是十個商模元素中自評最低的一項` };
+  if (b.state === 'none') return null;
+  if (b.state === 'missing') return { state: b.state, who: '永續／廠務', what: '查齊：' + b.miss.join('、'), then: `決定現有綠電是否足以符合客戶在 ${dl} 前的要求`, why: '再生電力資料不足，無法判斷資源夠不夠', due: dl };
+  if (b.state === 'gap') return { state: b.state, who: '採購＋永續', what: `比較補足約 ${f0(b.gap)} 度綠電的方案（自發自用、購電合約、憑證）的成本與時程`, then: `決定採用哪一種、何時簽約，才趕得上 ${dl}`, why: `現有綠電 ${f0(b.green)} 度，占 ${b.share.toFixed(1)}%，低於客戶要求 ${b.pct}%`, due: dl };
+  return { state: b.state, who: '永續', what: '整理綠電來源與證明文件，準備交給客戶', then: `決定維持現有配置，並是否在 ${dl} 前提早提交`, why: `現有綠電 ${f0(b.green)} 度，占 ${b.share.toFixed(1)}%，已達客戶要求 ${b.pct}%`, due: dl };
+}
+function bmActionOf(st, R, E) {   // 商模策略：建議強化的構面 → 先動哪個元素 → 誰負責 → 做完如何決定
+  const dimK = E.dim, d = dimK ? D.dims[dimK] : null;
+  const pool = d ? d.elements : Object.keys(D.elements), first = pool.map((e) => ({ id: e, ...R.el[e] })).filter((x) => x.mean != null).sort((a, b) => a.mean - b.mean)[0];
+  if (!first) return { who: '負責策略的主管', what: '補完問卷', then: '再產生報告', why: '答案不足', src: 'frontend' };
+  return { el: first.id, who: OWN[first.id] || '負責策略的主管', what: `查清楚「${first.name}」（自評 ${f1(first.mean)}）低的原因，列出 1–2 個可在 ${st.goals.horizon || '?'} 個月內試辦的做法`,
+    then: `試辦後比較「${first.name}」相關指標與創新目標（${(C.IP_GOALS.find((x) => x[0] === st.goals.ipPrimary) || [, '未填'])[1]}），決定是否把它列為「${E.direction}」的第一個投資項目`,
+    why: d ? `「${first.name}」是「${d.name}」構面中自評最低的元素` : `「${first.name}」是十個元素中自評最低的一項`, src: E.engine_action ? 'engine' : 'frontend' };
+}
+function linkOf(R, E, U) {   // 外部要求與商模策略的關係（依 EKO 固定對照表 附錄 B，L2-暫行）
+  if (!U) return null;
+  const inDim = E.dim === 'CR';
+  return inDim ? '客戶的綠電要求屬於「客戶關係、ESG 要求」，直接涉及 NCR14 新顧客關係，而新顧客關係屬於「成本重組」構面：補足綠電同時是強化成本重組的一部分。'
+    : `客戶的綠電要求屬於「客戶關係、ESG 要求」，直接涉及 NCR14 新顧客關係（屬「成本重組」）；建議強化的是「${E.dim ? D.dims[E.dim].name : '—'}」，兩者沒有直接因果，應並行：先處理有期限的合規要求，商模調整另依下方行動推進。`;
 }
 
 // ---------- 畫面 ----------
@@ -126,17 +148,25 @@ function diffText(run, prev) {
 }
 function vReport() {
   const run = S.runs[S.runs.length - 1]; if (!run) return `<p>還沒有報告。</p><div class="nav"><button data-go="profile">開始填寫</button></div>`;
-  const prev = S.runs.filter((x) => x.st.profile.name === run.st.profile.name).slice(-2, -1)[0] || null, R = run.R, E = run.E, A = run.A, b = R.b, dl = b.date || '（未填）';
+  const prev = S.runs.filter((x) => x.st.profile.name === run.st.profile.name).slice(-2, -1)[0] || null, R = run.R, E = run.E, U = run.U, M = run.M || {}, L = run.L, b = R.b, dl = b.date || '（未填）';
   const bs = { none: ['沒有外部再生電力要求', ''], missing: ['資料不足', '先查證'], gap: ['確認有缺口', '比較方案'], enough: ['既有資源足夠', '維持配置'] }[b.state];
   const tabs = [['sum', '決策摘要'], ['dims', '三構面與元素'], ['bridge', 'Bridge 綠電'], ['ans', '填答紀錄'], ['eng', '引擎與資料']];
   let body = '';
-  if (S.tab === 'sum') body = `<p style="font-size:20px;margin:6px 0 14px"><b>${esc(E.direction)}</b>　${E.mode === 'live' ? '<span class="tag live">EKO 測試規則服務</span>' : E.mode === 'mock' ? '<span class="tag">模擬引擎（本機驗收），不是 EKO 建議</span>' : '<span class="tag">測試替身，不是 EKO 建議</span>'}</p>
+  const SRC = (k) => { const v = (E.src || {})[k] || ''; return /^engine/.test(v) ? `<span class="tag live">引擎</span>` : v === 'test' ? '<span class="tag">測試替身</span>' : v === 'pending' ? '<span class="tag">待查證：引擎未提供</span>' : '<span class="tag">前端補充</span>'; };
+  const MS = M.src === 'engine' ? '<span class="tag live">引擎</span>' : '<span class="tag">前端補充（草案規則）</span>';
+  if (S.tab === 'sum') body = `<p style="font-size:20px;margin:6px 0 4px"><b>${esc(E.direction)}</b>　${E.mode === 'live' ? '<span class="tag live">EKO 測試規則服務</span>' : E.mode === 'mock' ? '<span class="tag">模擬引擎（本機驗收），不是 EKO 建議</span>' : '<span class="tag">測試替身，不是 EKO 建議</span>'}</p>
+    <p class="sm mut" style="margin-bottom:12px">每一項旁邊標示來源：引擎／前端補充／待查證。</p>
     ${chart(R, prev && prev.R)}<p class="sm" style="margin:10px 0 18px">${esc(diffText(run, prev))}</p>
-    <article class="act"><div class="hd"><p class="sm" style="margin:0">第一個行動</p><h2 style="margin:4px 0 0">請「${esc(A.who)}」${esc(A.what)}</h2></div><div class="bd">
-    <div><p class="k">建議方向</p><p>${esc(E.direction)}</p></div><div><p class="k">支持證據</p><ul style="margin:0;padding-left:20px">${(E.basis || []).map((x) => `<li>${esc(x)}</li>`).join('')}<li>${esc(A.why)}</li></ul></div>
-    <div><p class="k">資源或證據缺口</p><p>綠電：<b>${esc(bs[0])}</b>${b.state === 'missing' ? '（還缺：' + esc(b.miss.join('、')) + '）' : ''}；問卷未答 ${R.missQ.length} 題${R.missQ.length ? '（' + esc(R.missQ.join('、')) + '）' : ''}</p></div>
-    <div><p class="k">做完要決定什麼</p><p>${esc(A.then)}</p></div><p class="sm mut">交辦職能為草案（尚未經 Howard 核准的對照）；客戶期限：${esc(dl)}</p></div></article>
-    <div class="flow" style="margin-top:14px"><div class="box"><p class="k">建議方向</p><h3>${esc(E.direction)}</h3></div><div class="box"><p class="k">主要依據</p><h3>${esc((E.basis || [])[0] || '—')}</h3></div><div class="box"><p class="k">缺口</p><h3>${esc(bs[0])}</h3></div><div class="box"><p class="k">第一個行動</p><h3>${esc(A.who)}</h3></div></div>`;
+    ${U ? `<article class="act" style="border-color:#c0392b"><div class="hd" style="background:#ffd6e0;color:#3a0a12"><p class="sm" style="margin:0">最急：外部要求（合規）・期限 ${esc(U.due)}</p><h2 style="margin:4px 0 0">請「${esc(U.who)}」${esc(U.what)}</h2></div><div class="bd">
+      <div><p class="k">為什麼急 <span class="tag">前端計算（Bridge）</span></p><p>${esc(U.why)}</p></div><div><p class="k">做完要決定什麼</p><p>${esc(U.then)}</p></div></div></article>` : ''}
+    ${L ? `<p class="box sm" style="margin:14px 0"><b>兩者的關係</b> <span class="tag">EKO 固定對照表（附錄 B，L2-暫行）</span><br>${esc(L)}</p>` : ''}
+    <article class="act" style="margin-top:14px"><div class="hd"><p class="sm" style="margin:0">商模策略・第一個行動</p><h2 style="margin:4px 0 0">請「${esc(M.who)}」${esc(M.what)}</h2></div><div class="bd">
+    <div><p class="k">建議強化的商模 ${SRC('direction')}</p><p>${esc(E.direction)}</p></div>
+    <div><p class="k">為什麼 ${SRC('basis')}</p>${(E.basis || []).length ? `<ul style="margin:0;padding-left:20px">${E.basis.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="mut">引擎回應中找不到依據欄位（待查證）。</p>'}</div>
+    <div><p class="k">先動哪個元素、為什麼 ${MS}</p><p>${esc(M.why)}</p></div>
+    <div><p class="k">做完如何決定下一步 ${MS}</p><p>${esc(M.then)}</p></div>
+    <div><p class="k">證據缺口</p><p>問卷未答 ${R.missQ.length} 題${R.missQ.length ? '（' + esc(R.missQ.join('、')) + '）' : ''}；綠電：${esc(bs[0])}${b.state === 'missing' ? '（還缺：' + esc(b.miss.join('、')) + '）' : ''}</p></div>
+    <p class="sm mut">交辦職能為草案（尚未經 Howard 核准）。引擎版本：${esc(E.version || (E.mode === 'test' ? '測試替身，無版本' : '待查證：回應沒有版本欄位'))}</p></div></article>`;
   if (S.tab === 'dims') body = chart(R, prev && prev.R) + `<div class="scroll" style="margin-top:12px"><table><thead><tr><th>構面</th><th>元素</th><th>自評平均</th><th>已答</th></tr></thead><tbody>${Object.entries(D.dims).map(([k, d]) => d.elements.map((e, i) => `<tr><td>${i ? '' : esc(d.name)}</td><td>${esc(e)} ${esc(D.elements[e])}</td><td>${f1(R.el[e].mean)}</td><td>${R.el[e].got}／${R.el[e].n}</td></tr>`).join('')).join('')}</tbody></table></div>
     <p class="sm" style="margin-top:10px">創新成果（Q34–Q36，不與構面混算）：${R.ip.map((v, i) => ['品質', '市場', '銷售'][i] + ' ' + (v || '未答')).join('、')}；創新類型（Q37）：${esc(R.it || '未答')}</p>`;
   if (S.tab === 'bridge') body = `<h2>${esc(bs[0])}</h2>${b.state === 'none' ? '<p>沒有填客戶的再生電力要求。</p>' : `<p>客戶要求：${b.pct ?? '—'}%・期限 <b>${esc(dl)}</b>・要求範圍一年用電 ${b.kwh != null ? f0(b.kwh) + ' 度' : '—'}</p>
@@ -144,7 +174,9 @@ function vReport() {
     ${b.dup ? `<p class="warn sm">綠電去重：憑證 ${f0(b.recExcluded)} 度來自同一批購電合約或自發電，已不重複計入。</p>` : ''}${b.miss.length ? `<p class="warn sm">還缺：${esc(b.miss.join('、'))}</p>` : ''}`}
     <p class="sm mut" style="margin-top:10px">期限只來自「外部要求與用電」的一個欄位；決策摘要、行動卡與此頁使用同一個值。</p>`;
   if (S.tab === 'ans') { const Q = QBY(); body = `<div class="scroll"><table><thead><tr><th>題號</th><th>題目</th><th>答案</th></tr></thead><tbody>${D.questions.map((q) => `<tr><td>${q.id}</td><td>${esc(q.text)}</td><td>${run.st.answers[q.id] ? esc(q.options.find((o) => o.v === run.st.answers[q.id]).t) : '<span class="mut">未答</span>'}</td></tr>`).join('')}</tbody></table></div>`; }
-  if (S.tab === 'eng') body = `<div class="box sm"><p>引擎：${E.mode === 'mock' ? '模擬引擎（本機驗收）' + esc(E.api) : E.mode === 'live' ? 'EKO 測試規則服務 ' + esc(E.api) : '測試替身（app.js testDouble；只驗證畫面，不是 EKO 規則）'}</p><p>產生時間：${esc(run.at)}</p>${E.keys ? `<p>回應欄位：${esc(E.keys.join('、'))}</p>` : ''}<p>送引擎的欄位依現行網頁的請求組成；正式 API 規格核准後依規格調整。</p></div>`;
+  if (S.tab === 'eng') { const rows = [['建議方向', (E.src || {}).direction], ['依據', (E.src || {}).basis], ['商模第一個行動', M.src === 'engine' ? 'engine' : 'frontend'], ['外部要求行動', 'frontend（Bridge 計算）'], ['引擎版本', (E.src || {}).version]];
+    body = `<div class="box sm"><p>引擎：${E.mode === 'mock' ? '模擬引擎（本機驗收）' + esc(E.api) : E.mode === 'live' ? 'EKO 測試規則服務 ' + esc(E.api) : '測試替身（app.js testDouble；只驗證畫面，不是 EKO 規則）'}</p><p>產生時間：${esc(run.at)}</p>${E.keys ? `<p>回應欄位：${esc(E.keys.join('、'))}</p>` : ''}</div>
+    <h3 style="margin-top:14px">欄位核對</h3><div class="scroll"><table><thead><tr><th>報告項目</th><th>來源</th></tr></thead><tbody>${rows.map(([a, v]) => `<tr><td>${esc(a)}</td><td>${esc(v === 'test' ? '測試替身' : /^engine/.test(v || '') ? '引擎：' + String(v).replace(/^engine:?/, '') : v === 'pending' ? '待查證：引擎未提供' : v === 'none' ? '無' : '前端補充')}</td></tr>`).join('')}</tbody></table></div><p class="sm mut" style="margin-top:8px">送引擎的欄位依現行網頁的請求組成；正式 API 規格與一筆獲准使用的實際回應到位後逐欄核對。</p>`; }
   return `<h2 style="margin-top:24px">${esc(run.st.profile.name || '未命名企業')}｜商模策略報告</h2><p class="sm mut">${esc(run.at)}・第 ${S.runs.filter((x) => x.st.profile.name === run.st.profile.name).length} 版</p>
   <div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${t}</button>`).join('')}</div>${body}
   <div class="nav"><button data-go="profile">修改答案</button><button data-go="home">回首頁</button></div>`;
@@ -171,7 +203,7 @@ document.addEventListener('click', async (e) => {
     const m = $('#gen-msg'), miss = []; if (!S.profile.name) miss.push('公司名稱'); if (!S.profile.industry) miss.push('產業'); if (!S.goals.ipPrimary) miss.push('最優先的創新成果');
     if (miss.length) { m.innerHTML = `<span class="warn">還需要：${esc(miss.join('、'))}</span>`; return; }
     b.disabled = true; b.textContent = '分析中…'; const R = compute(S);
-    try { const E = await engine(S, R), A = actionOf(S, R, E); S.runs.push({ at: new Date().toISOString(), st: JSON.parse(JSON.stringify({ profile: S.profile, goals: S.goals, answers: S.answers, req: S.req, power: S.power })), R, E, A }); if (S.runs.length > 12) S.runs.shift(); S.tab = 'sum'; go('report'); }
+    try { const E = await engine(S, R), U = urgentOf(S, R), M = bmActionOf(S, R, E), L = linkOf(R, E, U); S.runs.push({ at: new Date().toISOString(), st: JSON.parse(JSON.stringify({ profile: S.profile, goals: S.goals, answers: S.answers, req: S.req, power: S.power })), R, E, U, M, L }); if (S.runs.length > 12) S.runs.shift(); S.tab = 'sum'; go('report'); }
     catch (err) { b.disabled = false; b.textContent = '再試一次'; m.innerHTML = `<span class="warn">無法產生報告：連不上或被 EKO 測試規則服務拒絕（${esc(err.message)}）。您的答案都已保存。</span>`; }
   }
 });
