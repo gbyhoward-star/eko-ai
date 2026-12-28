@@ -8,8 +8,12 @@
 | `eko-events.json` | 受控測試市場事件；**人工提交**即送入（同一 id＋version 只處理、只通知一次） |
 | `scripts/eko-worker.mjs`、`scripts/eko-proc.cjs` | 背景處理：適用性三態 → M2 分級 → 證據達標才呼叫 `/v1/generate` 重評；引擎暫時錯誤保留待重評，下一輪重試 |
 | `.github/workflows/eko-alerts.yml` | 每小時與每次推送：處理事件並部署 Pages（權限：contents read、pages write、id-token write） |
-| `tests/` | 模擬引擎與重試驗收（`503 → 恢復 → 重評成功 → 重送同版本`） |
+| `data/test-firms.json` | 兩家虛構測試企業（北辰、康和）送往 `/v1/generate` 的固定輸入；排程不下載、不執行任何外部程式碼 |
+| `scripts/fetch-state.sh` | 取回上一輪已發布的狀態；只有 404（首次）才從空狀態開始，其他失敗一律停止、不部署 |
+| `tests/` | 模擬引擎；`retry-test.py`（503 → 恢復 → 成功 → 重送）、`failure-test.py`（狀態或來源讀取失敗不清空、不重發） |
 
-- 問卷模組（題目、範例企業、用電換算）於執行時從 Maggie 公開的試用頁讀取，本 repo 不重新發布她的頁面。問卷與報告前端待公開授權確認後再加入。
+- Pages 只發布 `index.html`、`eko-events.json`、`data/eko-notices.json`。
+- 只支援兩家虛構測試企業；事件只能人工提交。問卷與報告前端待公開授權與引擎介面確認後再加入。
+- `data/test-firms.json` 的欄位取自 Maggie 試用頁 75341fd 實際送出的請求；尚無已核准的 `/v1/generate` 規格文件，核准後依規格重建。
 - 只含虛構資料；不含真實企業資料、憑證或私有引擎程式。
 - 設定：Settings → Pages → Source 選 **GitHub Actions**。

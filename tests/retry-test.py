@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""驗收：引擎 503 → 恢復 → 重評成功 → 重送同版本（通知不重複）。模擬引擎＋問卷頁模組（EKO_MODULE_SOURCE）。"""
+"""驗收：引擎 503 → 恢復 → 重評成功 → 重送同版本（通知不重複）。模擬引擎＋本 repo 的虛構測試企業資料。"""
 import json, os, subprocess, sys, urllib.request, shutil
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.chdir(ROOT)
-ENV = dict(os.environ, EKO_API='http://127.0.0.1:9933'); assert ENV.get('EKO_MODULE_SOURCE'), '需要 EKO_MODULE_SOURCE（問卷頁檔案或網址）'
+ENV = dict(os.environ, EKO_API='http://127.0.0.1:9933')
 op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def mock(path): return json.loads(op.open('http://127.0.0.1:9933' + path).read())
 def run(tag):

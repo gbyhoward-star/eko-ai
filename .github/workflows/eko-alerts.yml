@@ -1,6 +1,6 @@
 name: EKO 背景排程與 Pages 發布（TEST-ONLY）
-# 每小時：讀上一輪已發布的狀態 → 處理新事件（暫時錯誤保留待重評）→ 把網站與新狀態一起部署到 Pages。
-# 狀態只存在已發布的 data/eko-notices.json（虛構測試企業的摘要），不回寫 repo，所以不需要 contents: write。
+# 每小時與每次推送：取回上一輪已發布的狀態 → 處理新事件（暫時錯誤保留待重評）→ 只把首頁與公開 JSON 部署到 Pages。
+# 讀取失敗一律停止，不部署，所以已發布的通知不會被清空或重發。狀態不回寫 repo，不需要 contents: write。
 on:
   schedule:
     - cron: "17 * * * *"
@@ -19,17 +19,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: "20" }
-      - name: 取回上一輪已發布的狀態（取不到且不是 404 就停止，避免重複通知）
-        run: |
-          code=$(curl -s -o data/eko-notices.json -w '%{http_code}' "https://gbyhoward-star.github.io/eko-ai/data/eko-notices.json?t=$(date +%s)")
-          if [ "$code" = "404" ]; then echo '{}' > data/eko-notices.json; elif [ "$code" != "200" ]; then echo "狀態讀取失敗 HTTP $code"; exit 1; fi
+      - name: 取回上一輪已發布的狀態
+        run: scripts/fetch-state.sh data/eko-notices.json
+        env:
+          STATE_URL: https://gbyhoward-star.github.io/eko-ai/data/eko-notices.json
       - name: 處理事件
         run: node scripts/eko-worker.mjs
         env:
           EKO_API: ${{ vars.EKO_API || 'https://eko-rules-test.maggie-28f.workers.dev' }}
+      - name: 只打包首頁與公開 JSON
+        run: |
+          mkdir -p _site/data
+          cp index.html eko-events.json _site/
+          cp data/eko-notices.json _site/data/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
-        with: { path: . }
+        with: { path: _site }
   deploy:
     needs: build
     runs-on: ubuntu-latest

@@ -19,7 +19,7 @@ button:focus-visible{outline:3px solid var(--emd);outline-offset:2px}
 <main class="w">
 <h1>市場事件進來，受影響的企業收到策略警報</h1>
 <p>背景排程（GitHub Actions，每小時）讀取受控測試事件，對虛構測試企業依同一份基準判斷適用性與證據等級；只有證據達標才呼叫 EKO 測試規則服務重評，並寫入通知。企業頁關閉時也會處理。</p>
-<p class="box sm" style="margin-top:10px"><b>測試狀態</b>：企業為虛構（北辰電子、康和製藥）；事件為受控測試輸入，<b>目前只能人工提交</b>（修改 <code>eko-events.json</code>），尚無自動接收的外部來源。引擎標示見每筆結果（實際引擎或模擬引擎）。問卷與報告的前端待 Maggie 同意公開後再上線；使用者自行填寫的企業目前仍在開頁時處理，列為待完成。</p>
+<p class="box sm" style="margin-top:10px"><b>測試狀態</b>：<b>只支援兩家虛構測試企業</b>（北辰電子、康和製藥）；事件為受控測試輸入，<b>目前只能人工提交</b>（修改 <code>eko-events.json</code>），尚無自動接收的外部來源。引擎標示見每筆結果（實際引擎或模擬引擎）。問卷與報告的前端待 Maggie 同意公開後再上線；使用者自行填寫的企業目前仍在開頁時處理，列為待完成。</p>
 <div class="nav" role="group" aria-label="企業"><button id="t-BEICHEN" aria-pressed="true">北辰電子（虛構）</button><button id="t-KANGHE" aria-pressed="false">康和製藥（虛構）</button><button id="t-ops" aria-pressed="false">事件與處理紀錄</button></div>
 <section id="firm"></section>
 <section id="ops" hidden>
