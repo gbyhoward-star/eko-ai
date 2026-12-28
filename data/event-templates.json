@@ -1,0 +1,116 @@
+{
+ "note": "受控測試事件範本：網頁只能從這裡選擇事件與版本送入，背景程序也只接受這些範本。全部為虛構測試輸入，不是真實市場事件。結構性判準 criteria 依 Howard 2026-12-29 決定維持空白。",
+ "templates": [
+  {
+   "id": "EVT-CASE-SUB",
+   "title": "主要客戶改採訂閱／服務化採購（A 級：客戶書面文件）",
+   "summary": "受控測試輸入（非真實事件，沿用 PR #29 已測情境）：主要品牌客戶以書面通知，自 2027 年 7 月起部分電子模組改為依使用量或月費的訂閱制採購。",
+   "source": {
+    "kind": "controlled_test_input",
+    "name": "EKO 受控測試事件範本（虛構，非真實事件）",
+    "url": null
+   },
+   "published_at": "2026-12-29T02:40:00+08:00",
+   "effective_at": "2027-07-01",
+   "event_type": "customer_procurement",
+   "event_subtype": "subscription_pricing",
+   "scope": {
+    "industries": [
+     "subassembly"
+    ],
+    "regions": [
+     "TW"
+    ],
+    "customer_relation": "主要客戶"
+   },
+   "evidence_status": "verified_document",
+   "eko_signal": {
+    "key": "revenue",
+    "value": {
+     "on": true,
+     "text": "[EVT-CASE-SUB] 主要客戶改採訂閱／服務化採購（A 級：客戶書面文件）（合成）",
+     "source": "doc",
+     "criteria": [],
+     "key": true,
+     "ip": false,
+     "sca": false
+    }
+   },
+   "label": "受控測試事件範本（虛構）"
+  },
+  {
+   "id": "EVT-CASE-SUB-B",
+   "title": "主要客戶可能改採訂閱制（B 級：一手消息，尚無文件）",
+   "summary": "受控測試輸入（非真實事件）：業務聽主要客戶口頭提到，可能自 2027 年起部分電子模組改為訂閱制採購，尚無書面文件。",
+   "source": {
+    "kind": "controlled_test_input",
+    "name": "EKO 受控測試事件範本（虛構，非真實事件）",
+    "url": null
+   },
+   "published_at": "2026-12-29T02:40:00+08:00",
+   "effective_at": "2027-07-01",
+   "event_type": "customer_procurement",
+   "event_subtype": "subscription_pricing",
+   "scope": {
+    "industries": [
+     "subassembly"
+    ],
+    "regions": [
+     "TW"
+    ],
+    "customer_relation": "主要客戶"
+   },
+   "evidence_status": "firsthand_unconfirmed",
+   "eko_signal": {
+    "key": "revenue",
+    "value": {
+     "on": true,
+     "text": "[EVT-CASE-SUB-B] 主要客戶可能改採訂閱制（B 級：一手消息，尚無文件）（合成）",
+     "source": "doc",
+     "criteria": [],
+     "key": true,
+     "ip": false,
+     "sca": false
+    }
+   },
+   "label": "受控測試事件範本（虛構）"
+  },
+  {
+   "id": "EVT-CASE-PHARMA",
+   "title": "製藥客戶要求新規格（只適用製藥與生技）",
+   "summary": "受控測試輸入：製藥業主要客戶以書面要求供應商於 2027 年導入數位批次追溯。",
+   "source": {
+    "kind": "controlled_test_input",
+    "name": "EKO 受控測試事件範本（虛構，非真實事件）",
+    "url": null
+   },
+   "published_at": "2026-12-29T00:00:00+08:00",
+   "effective_at": "2027-12-31",
+   "event_type": "customer_procurement",
+   "event_subtype": "new_spec",
+   "scope": {
+    "industries": [
+     "pharma"
+    ],
+    "regions": [
+     "TW"
+    ],
+    "customer_relation": "主要客戶"
+   },
+   "evidence_status": "verified_document",
+   "eko_signal": {
+    "key": "new_product",
+    "value": {
+     "on": true,
+     "text": "[EVT-CASE-PHARMA] 製藥客戶要求新規格（只適用製藥與生技）（合成）",
+     "source": "doc",
+     "criteria": [],
+     "key": true,
+     "ip": false,
+     "sca": false
+    }
+   },
+   "label": "受控測試事件範本（虛構）"
+  }
+ ]
+}

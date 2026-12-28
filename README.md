@@ -19,3 +19,18 @@
 - `data/test-firms.json` 的欄位取自 Maggie 試用頁 75341fd 實際送出的請求；尚無已核准的 `/v1/generate` 規格文件，核准後依規格重建。
 - 只含虛構資料；不含真實企業資料、憑證或私有引擎程式。
 - 設定：Settings → Pages → Source 選 **GitHub Actions**。
+
+## 個案流程（從答案到警報，TEST-ONLY）
+
+首頁「完整測試流程」：填答 → 背景程序以 EKO 測試引擎產生基準 → 送入受控事件（可關頁）→ 背景程序用該版答案與基準判斷適用性、必要時帶上一版報告重評 → 回到同一個案看警報、重評前後對照與證據來源；康和為對照個案。
+
+| 檔案 | 用途 |
+|---|---|
+| `case-core.js` | 網頁與背景程序共用：引擎輸入組成（intakeOf）、Bridge、引擎回應 → 報告欄位（adapt，每項標示來源路徑）、重評前後比較（diffOf） |
+| `scripts/case-worker.mjs` | 個案背景程序（在私有資料 repo 的 Actions 執行） |
+| `data/event-templates.json` | 受控測試事件範本（虛構）；網頁與背景程序只接受這些範本 |
+| `backend/eko-ai-data/` | 私有資料 repo 要放的 workflow 與說明（複製過去用） |
+| `tests/case-flow.py` | 本機完整流程驗收（模擬 GitHub＋模擬引擎） |
+| `tests/case-engine-diag.result.txt` | 背景程序以真實引擎試跑的結果 |
+
+個案資料（答案、基準報告、警報）只存放在私有 repo `gbyhoward-star/eko-ai-data`，網頁以使用者貼上的 fine-grained token（只限該 repo、Contents 讀寫）存取；repo 若是公開的，網頁拒絕寫入。

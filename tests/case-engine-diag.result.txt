@@ -1,0 +1,23 @@
+真實引擎試跑：個案背景程序（scripts/case-worker.mjs）在 GitHub Actions 呼叫 EKO 測試引擎 eko-rules-test.maggie-28f.workers.dev
+執行：https://github.com/gbyhoward-star/eko-ai/actions/runs/52362783354 （分支 diag/case-engine，不部署、不寫 repo；虛構個案 EKO-C-DIAG-0001＝北辰改 Q1 2→4）
+
+== 第 1 輪：基準
+EKO-C-DIAG-0001 ｜答案版本 1 ｜基準 r1:ok ｜事件 — ｜通知 0
+個案 1 ；有更新 1
+== 第 2 輪：事件
+EKO-C-DIAG-0001 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done ｜通知 1
+個案 1 ；有更新 1
+== 第 3 輪：重送同版本
+EKO-C-DIAG-0001 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SUB_v1:duplicate ｜通知 1
+個案 1 ；有更新 1
+基準： ok ｜方向 情境測試／補充資料 ｜來源 {"direction":"engine:assessment.main.result","basis":"engine:assessment.main.result.decision.text","action":"engine:report.actions.steps","version":"pending"} ｜版本 null ｜schema eko-strategy-ledger/0.1 ｜HTTP 200
+基準依據： ["目前沒有正式市場情境，候選之間無法以未來適配比較；不代表應該維持（v1.2：資訊不足不得視為維持）。"]
+基準補件： ["補充市場訊號（IQ3）：來源、日期、是否為書面或可核對資料（A 級），以及是否跨多個客戶、持續超過一期、競爭者已跟進或標準改變"]
+基準行動： ["貴公司目前無法支應試辦，請先補充下方列出的資料，再重新評估。","以「新產品銷售」為主要指標（問卷 Q36 與企業內部資料），在24 個月內檢查成果；出現新的重大市場變化或指標未達時，重新評估。"]
+事件： EVT-CASE-SUB_v1 CONFIRMED TRIGGER_M1 ｜引用基準 r1 b44858ae7a28 = b44858ae7a28
+重評： 情境測試／補充資料 → 情境測試／補充資料 ｜changed false ｜engine_error null ｜HTTP 200
+引擎 diff： {"changed":false,"conclusion":"重新比較後，維持原策略","from":"情境測試／補充資料","to":"情境測試／補充資料","reasons":["新增市場訊號：收入模式改變（訂閱、服務化）（可信度 A）"],"changes":["方案：條件式轉型：加入「新市場滲透」：未列入 → 預期適配 不適用｜相容性 未知｜創新性 高｜可行性 未知（新列入比較（研究支持目標成果，或有 A／B 級市場變化指向））"],"rule":"PR-DYN-DIFF"}
+對照康和： NOT_APPLICABLE IGNORE 產業「製藥與生技」不在事件範圍內（subassembly）
+通知數 1 ｜請求 ["done","duplicate"]
+
+前一輪（問卷輸入缺『主要競爭方式』時引擎回『排不出方向』）：https://github.com/gbyhoward-star/eko-ai/actions/runs/52361163199 ；補上後：https://github.com/gbyhoward-star/eko-ai/actions/runs/52361424993

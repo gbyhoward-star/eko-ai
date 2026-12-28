@@ -36,8 +36,8 @@ jobs:
       - name: 只打包首頁與公開 JSON
         run: |
           mkdir -p _site/data
-          cp index.html app.js alerts.html eko-events.json _site/
-          cp data/eko-notices.json data/q37.json data/codes.json data/test-firms.json _site/data/
+          cp index.html app.js case-core.js alerts.html eko-events.json _site/
+          cp data/eko-notices.json data/q37.json data/codes.json data/test-firms.json data/event-templates.json _site/data/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }

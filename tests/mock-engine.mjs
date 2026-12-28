@@ -12,5 +12,8 @@ http.createServer(async (q, s) => {
   fs.appendFileSync(LOG, JSON.stringify({ n: calls, firm: (j.profile || {}).name, signals: rev, prev: !!(j.prev && j.prev.assessment), status: after === 0 && fail > 0 ? 503 : 200 }) + '\n');
   if (after > 0) after--; else if (fail > 0) { fail--; return J({ error: 'temporarily unavailable' }, 503); }
   const cond = rev.includes('revenue') && !!j.prev;
-  J({ MOCK: '模擬引擎，不是 EKO 規則', assessment: { main: { result: { decision: { type: cond ? 'conditional' : 'recommend' }, ranked: ['c1'], candidates: [{ id: 'c1', kind: 'strengthen', theme: 'CRBM' }] } } }, report: {}, ledger: {}, diff: j.prev ? { reasons: [] } : null });
+  const q1 = ((j.intake || {}).answers || {}).Q1 || 0, theme = q1 >= 5 ? 'NPDBM' : 'CRBM';
+  J({ MOCK: '模擬引擎，不是 EKO 規則', assessment: { main: { result: { decision: { type: cond ? 'conditional' : 'recommend', title: '模擬決策', text: '模擬依據：Q1=' + q1 + '（不是 EKO 規則）', needs: cond ? ['模擬：取得客戶書面訂閱條款'] : [] }, ranked: ['c1'], candidates: [{ id: 'c1', kind: 'strengthen', theme }] } } },
+    report: { actions: { steps: [{ title: '模擬行動', text: '模擬：先確認主要客戶的採購條件' }] } }, ledger: { schema: 'mock-ledger/0' },
+    diff: j.prev ? { changes: [], dyn: { strategyChanged: cond, conclusion: cond ? '模擬：策略需加上條件' : '模擬：維持原策略', reasons: rev.map((k) => ({ type: 'market', text: '模擬：新增市場訊號 ' + k })), rule: 'MOCK' } } : null });
 }).listen(Number(process.env.PORT || 9933), () => console.log('mock engine ready'));
