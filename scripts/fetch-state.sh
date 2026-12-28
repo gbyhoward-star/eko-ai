@@ -4,7 +4,13 @@
 set -u; out="$1"; tmp="$(mktemp)"
 code=$(curl -s --max-time 30 -o "$tmp" -w '%{http_code}' "${STATE_URL}?t=$(date +%s)") || code="000"
 if [ "$code" = "200" ]; then
-  node -e 'const d=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!d||!d.updated_at) process.exit(3)' "$tmp" || { echo "已發布的狀態內容不完整，停止"; rm -f "$tmp"; exit 1; }
+  if ! node -e 'const d=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!d||!d.updated_at) process.exit(3)' "$tmp"; then
+    # 首次初始化時，網站上可能還是 repo 內的空白佔位檔（沒有 updated_at、也沒有任何通知）：只有這種情況可從空狀態開始
+    if [ "${EKO_INIT:-0}" = "1" ] && node -e 'const d=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); const n=["notices","reevals","processed","pending"].some(k=>d&&d[k]&&Object.keys(d[k]).length); if(n||d.updated_at) process.exit(3)' "$tmp"; then
+      echo '{}' > "$out"; rm -f "$tmp"; echo "EKO_REQUIRE_STATE=0" >> "${GITHUB_ENV:-/dev/null}"; echo "首次初始化：網站上只有空白佔位檔，從空狀態開始"; exit 0
+    fi
+    echo "已發布的狀態內容不完整，停止"; rm -f "$tmp"; exit 1
+  fi
   mv "$tmp" "$out"; echo "EKO_REQUIRE_STATE=1" >> "${GITHUB_ENV:-/dev/null}"; echo "取回上一輪狀態"
 elif [ "$code" = "404" ] && [ "${EKO_INIT:-0}" = "1" ]; then
   echo '{}' > "$out"; rm -f "$tmp"; echo "EKO_REQUIRE_STATE=0" >> "${GITHUB_ENV:-/dev/null}"; echo "首次初始化：從空狀態開始"
