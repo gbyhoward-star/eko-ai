@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EKO AI 內部測試版｜市場事件與策略警報</title>
+<meta name="robots" content="noindex">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0f0d,#e9f5ef);--mut:light-dark(#4b5a53,#9fb7ab);--em:#00a86b;--emd:light-dark(#007a4e,#3fd69b);--pk:light-dark(#ffd6e0,#5a2a37);--ln:light-dark(#d9e3de,#1c3a2d);--card:light-dark(#f4faf7,#0a2218)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Noto Sans TC",sans-serif;overflow-x:clip}
+.w{max-width:1200px;margin:0 auto;padding:0 18px}h1{font-size:clamp(28px,5vw,42px);line-height:1.1;margin:18px 0 8px}h2{font-size:22px;margin:24px 0 8px}h3{margin:0 0 6px;font-size:18px}
+.top{background:var(--em);color:#04140d;font-weight:700;padding:10px 0}.mut{color:var(--mut)}.sm{font-size:14px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--pk)}.tag.ok{background:var(--em);color:#04140d}
+.box{background:var(--pk);border-radius:12px;padding:14px 16px}.nav{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.nav button{min-height:44px;padding:0 16px;border-radius:8px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}.nav button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:start;vertical-align:top;padding:8px;border-bottom:1px solid var(--ln);font-size:14px}
+.card{border:2px solid var(--ink);border-radius:12px;margin:12px 0;overflow:hidden}.card .hd{background:var(--em);color:#04140d;padding:14px 16px}.card .bd{padding:14px 16px;display:grid;gap:10px}.q{font-size:13px;font-weight:800;margin:0;color:var(--emd)}p{margin:0}
+.act{display:grid;grid-template-columns:minmax(0,8em) minmax(0,1fr);gap:4px 12px;padding:10px;background:var(--pk);border-radius:8px}
+button:focus-visible{outline:3px solid var(--emd);outline-offset:2px}
+</style></head><body>
+<div class="top"><div class="w">EKO AI 內部測試版・TEST-ONLY・<span id="upd">讀取中…</span></div></div>
+<main class="w">
+<h1>市場事件進來，受影響的企業收到策略警報</h1>
+<p>背景排程（GitHub Actions，每小時）讀取受控測試事件，對虛構測試企業依同一份基準判斷適用性與證據等級；只有證據達標才呼叫 EKO 測試規則服務重評，並寫入通知。企業頁關閉時也會處理。</p>
+<p class="box sm" style="margin-top:10px"><b>測試狀態</b>：企業為虛構（北辰電子、康和製藥）；事件為受控測試輸入，<b>目前只能人工提交</b>（修改 <code>eko-events.json</code>），尚無自動接收的外部來源。引擎標示見每筆結果（實際引擎或模擬引擎）。問卷與報告的前端待 Maggie 同意公開後再上線；使用者自行填寫的企業目前仍在開頁時處理，列為待完成。</p>
+<div class="nav" role="group" aria-label="企業"><button id="t-BEICHEN" aria-pressed="true">北辰電子（虛構）</button><button id="t-KANGHE" aria-pressed="false">康和製藥（虛構）</button><button id="t-ops" aria-pressed="false">事件與處理紀錄</button></div>
+<section id="firm"></section>
+<section id="ops" hidden>
+<h2>受控測試事件</h2><div class="scroll"><table><thead><tr><th>事件</th><th>類型</th><th>來源與時間</th><th>適用範圍</th><th>證據</th></tr></thead><tbody id="ev"></tbody></table></div>
+<h2>待重評（引擎暫時錯誤，下一輪重試）</h2><div class="scroll"><table><thead><tr><th>項目</th><th>次數</th><th>最近錯誤</th><th>最近時間</th></tr></thead><tbody id="pd"></tbody></table></div>
+<h2>處理紀錄</h2><div class="scroll"><table><tbody id="lg"></tbody></table></div>
+</section>
+</main>
+<script>
+{
+const $ = (i) => document.getElementById(i), esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tm = (t) => { const d = new Date(t); return isNaN(d) ? esc(t || '') : esc(d.toLocaleString('zh-TW', { hour12: false })); };
+const LV = { TRIGGER_M1: '已觸發重評', ALERT: '先補證據', OBSERVE: '待查證', IGNORE: '不適用（只留紀錄）' }, EVD = { verified_document: 'A｜客戶書面文件，已核對', firsthand_unconfirmed: 'B｜一手消息，尚無文件', multiple_secondary: 'B｜兩個以上獨立二手來源', single_or_rumor: 'C｜單一來源或傳聞' };
+let D = null, E = [], tab = 'BEICHEN';
+function firm(id) {
+  const b = (D.baselines || {})[id] || {}, rv = (D.reevals || []).filter((r) => r.firm === id), ns = (D.notices || []).filter((n) => n.firm === id).sort((a, c) => String(c.at).localeCompare(String(a.at)));
+  const pend = Object.entries(D.pending || {}).filter(([k]) => k.startsWith(id + '__'));
+  $('firm').innerHTML = `<h2>${esc(rv[0] ? rv[0].firm_name : id)}</h2><p class="sm">目前基準：<b>${esc(b.direction || '尚無')}</b>　<span class="mut">${esc(b.label || '')}</span></p>
+  ${pend.length ? `<p class="box sm" style="margin-top:8px">待重評 ${pend.length} 件：引擎暫時錯誤，排程下一輪會重試，結果出來前不發通知。</p>` : ''}
+  <h2>策略警報（${ns.length}）</h2>${ns.map((n) => `<article class="card"><div class="hd"><p class="sm">${esc(LV[n.level] || n.level)}・事件 ${esc(n.event)}・${tm(n.at)}・由背景排程處理</p><h3>${esc(n.title)}</h3></div><div class="bd">
+    <div><p class="q">發生了什麼</p><p>${esc(n.what)}</p><p class="sm mut">來源：${esc(n.source)}・證據 ${esc(n.evidence)}${n.effective_at ? '・生效 ' + esc(n.effective_at) : ''}</p></div>
+    <div><p class="q">為什麼跟我有關</p><p>${esc(n.why)}</p></div><div><p class="q">可能受影響的商模元素</p><p>${esc((n.elements || []).join('、'))}</p></div>
+    <div><p class="q">建議是否改變</p><p><b>${esc(n.strategy)}</b></p><p class="sm mut">${esc(n.level_reason || '')}</p></div>
+    <div><p class="q">現在請誰查什麼（草案）</p>${(n.actions || []).map((a) => `<div class="act"><b>${esc(a.who)}</b><span>${esc(a.what)}</span><span class="sm mut">之後</span><span class="sm">${esc(a.then)}</span></div>`).join('')}</div></div></article>`).join('') || '<p class="mut">目前沒有通知。</p>'}
+  <h2>每則事件的判斷紀錄</h2><div class="scroll"><table><thead><tr><th>事件</th><th>適用性／判斷</th><th>原建議 → 重評後</th><th>仍待查</th></tr></thead><tbody>${rv.map((r) => `<tr><td>${esc(r.event)}</td><td><span class="tag${r.m2_level === 'TRIGGER_M1' ? ' ok' : ''}">${esc(LV[r.m2_level] || r.m2_level)}</span><div class="sm">${esc(r.reason)}</div><div class="sm mut">${esc(r.m2_reason)}</div></td><td>${esc(r.before)} → <b>${esc(r.after || '—')}</b><div class="sm mut">${esc(r.after_source)}</div>${r.engine_error ? `<div class="sm">引擎錯誤：${esc(r.engine_error)}</div>` : ''}</td><td class="sm">${(r.pending || []).map(esc).join('<br>') || '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">尚無</td></tr>'}</tbody></table></div>`;
+}
+function ops() {
+  $('ev').innerHTML = E.map((e) => `<tr><td><b>${esc(e.id)}</b> v${esc(e.version)}<div class="sm">${esc(e.title)}</div></td><td>${esc(e.event_type)}<div class="sm mut">${esc(e.event_subtype)}</div></td><td class="sm">${esc(e.source && e.source.name)}<br>發布 ${tm(e.published_at)}${e.effective_at ? '<br>生效 ' + esc(e.effective_at) : ''}</td><td class="sm">產業 ${esc(((e.scope || {}).industries || []).join('、'))}<br>地區 ${esc(((e.scope || {}).regions || []).join('、'))}</td><td class="sm">${esc(EVD[e.evidence_status] || e.evidence_status)}</td></tr>`).join('');
+  $('pd').innerHTML = Object.entries(D.pending || {}).map(([k, p]) => `<tr><td>${esc(k)}</td><td>${esc(p.tries)}</td><td>${esc(p.last_error)}</td><td>${tm(p.last_at)}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">無</td></tr>';
+  $('lg').innerHTML = (D.logs || []).slice(0, 120).map((l) => `<tr><td class="sm mut">${tm(l.at)}</td><td class="sm">${esc(l.event)}</td><td class="sm">${esc(l.by || '')}</td><td>${esc(l.text)}</td></tr>`).join('');
+}
+function show() { ['BEICHEN', 'KANGHE', 'ops'].forEach((t) => $('t-' + t).setAttribute('aria-pressed', t === tab)); $('ops').hidden = tab !== 'ops'; $('firm').hidden = tab === 'ops'; if (!D) return; tab === 'ops' ? ops() : firm(tab); }
+['BEICHEN', 'KANGHE', 'ops'].forEach((t) => $('t-' + t).addEventListener('click', () => { tab = t; show(); }));
+Promise.all([fetch('data/eko-notices.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()), fetch('eko-events.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json())])
+  .then(([d, e]) => { D = d; E = e.events || []; $('upd').textContent = '排程最後更新 ' + (d.updated_at ? new Date(d.updated_at).toLocaleString('zh-TW', { hour12: false }) : '尚未執行') + '・引擎 ' + ((d.engine || {}).api || '—'); show(); })
+  .catch((err) => { $('upd').textContent = '讀不到資料：' + err; });
+show();
+}
+</script></body></html>
