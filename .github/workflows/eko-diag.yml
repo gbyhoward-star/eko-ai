@@ -1,0 +1,12 @@
+name: EKO Q26–Q37 採用診斷（TEST-ONLY，不部署）
+on:
+  push: { branches: [diag/case-engine] }
+permissions: { contents: read }
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/diag-q26.mjs
