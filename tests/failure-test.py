@@ -14,8 +14,8 @@ class H(http.server.BaseHTTPRequestHandler):
         c, b = ROUTES.get(self.path.split('?')[0], (404, '')); self.send_response(c); self.end_headers(); self.wfile.write(b.encode())
     def log_message(self, *a): pass
 srv = http.server.HTTPServer(('127.0.0.1', 9944), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
-def fetch(route, out='/tmp/eko-state-out.json'):
-    open(out, 'w').write('PREVIOUS-LOCAL-FILE'); e = dict(ENV, STATE_URL='http://127.0.0.1:9944' + route)
+def fetch(route, out='/tmp/eko-state-out.json', init='0'):
+    open(out, 'w').write('PREVIOUS-LOCAL-FILE'); e = dict(ENV, STATE_URL='http://127.0.0.1:9944' + route, EKO_INIT=init)
     r = subprocess.run(['bash', 'scripts/fetch-state.sh', out], env=e, capture_output=True, text=True)
     return r.returncode, r.stdout.strip(), open(out).read()
 ok = True
@@ -26,7 +26,8 @@ rc, msg, out = fetch('/500'); check('HTTP 500 → 停止，不覆蓋', rc != 0 a
 rc, msg, out = fetch('/empty'); check('回傳空狀態 → 停止，不覆蓋', rc != 0 and out == 'PREVIOUS-LOCAL-FILE', msg)
 srv_port_dead = dict(ENV, STATE_URL='http://127.0.0.1:9955/x'); open('/tmp/o2.json', 'w').write('PREVIOUS-LOCAL-FILE')
 r = subprocess.run(['bash', 'scripts/fetch-state.sh', '/tmp/o2.json'], env=srv_port_dead, capture_output=True, text=True); check('連不上 → 停止，不覆蓋', r.returncode != 0 and open('/tmp/o2.json').read() == 'PREVIOUS-LOCAL-FILE', r.stdout.strip())
-rc, msg, out = fetch('/404'); check('404（首次發布）→ 從空狀態開始', rc == 0 and out.strip() == '{}', msg)
+rc, msg, out = fetch('/404'); check('404 但未要求首次初始化 → 停止，不覆蓋', rc != 0 and out == 'PREVIOUS-LOCAL-FILE', msg)
+rc, msg, out = fetch('/404', init='1'); check('404 且明確首次初始化 → 從空狀態開始', rc == 0 and out.strip() == '{}', msg)
 rc, msg, out = fetch('/ok'); check('200 → 取回已發布狀態', rc == 0 and len(json.loads(out)['notices']) == N, msg)
 print('== 處理時讀取失敗（狀態檔為已發布內容）')
 open(SF, 'w').write(PUBTXT); before = h(SF); shutil.copy('eko-events.json', '/tmp/ev.bak'); shutil.copy('data/test-firms.json', '/tmp/fx.bak')

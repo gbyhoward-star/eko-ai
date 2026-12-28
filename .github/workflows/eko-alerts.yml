@@ -6,7 +6,12 @@ on:
     - cron: "17 * * * *"
   push:
     branches: [main]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      init:
+        description: 首次初始化（只有第一次部署時勾選；會在找不到已發布狀態時從空狀態開始）
+        type: boolean
+        default: false
 permissions:
   contents: read
   pages: write
@@ -23,6 +28,7 @@ jobs:
         run: scripts/fetch-state.sh data/eko-notices.json
         env:
           STATE_URL: https://gbyhoward-star.github.io/eko-ai/data/eko-notices.json
+          EKO_INIT: ${{ github.event_name == 'workflow_dispatch' && inputs.init && '1' || '0' }}
       - name: 處理事件
         run: node scripts/eko-worker.mjs
         env:
