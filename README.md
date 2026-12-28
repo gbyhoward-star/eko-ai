@@ -19,3 +19,24 @@
 - `data/test-firms.json` 的欄位取自 Maggie 試用頁 75341fd 實際送出的請求；尚無已核准的 `/v1/generate` 規格文件，核准後依規格重建。
 - 只含虛構資料；不含真實企業資料、憑證或私有引擎程式。
 - 設定：Settings → Pages → Source 選 **GitHub Actions**。
+
+## 個案流程（從答案到警報，TEST-ONLY）
+
+首頁「完整測試流程」：填答 → 背景程序以 EKO 測試引擎產生基準 → 送入受控事件（可關頁）→ 背景程序用該版答案與基準判斷適用性、必要時帶上一版報告重評 → 回到同一個案看警報、重評前後對照與證據來源；康和為對照個案。
+
+| 檔案 | 用途 |
+|---|---|
+| `case-core.js` | 網頁與背景程序共用：引擎輸入組成（intakeOf）、Bridge、引擎回應 → 報告欄位（adapt，每項標示來源路徑）、重評前後比較（diffOf） |
+| `scripts/case-worker.mjs` | 個案背景程序（在私有資料 repo 的 Actions 執行） |
+| `data/event-templates.json` | 受控測試事件範本（虛構）；網頁與背景程序只接受這些範本 |
+| `backend/eko-ai-data/` | 私有資料 repo 要放的 workflow 與說明（複製過去用） |
+| `tests/case-flow.py` | 本機完整流程驗收（模擬 GitHub＋模擬引擎） |
+| `tests/case-engine-diag.result.txt` | 背景程序以真實引擎試跑的結果 |
+
+個案資料（答案、基準報告、警報）只存放在私有 repo `gbyhoward-star/eko-ai-data`。網頁不持有任何憑證：使用者以 GitHub 帳號登入個案後端（`backend/case-api`，Cloudflare Workers），後端簽發約 2 小時的工作階段（只放在頁面記憶體、不寫入瀏覽器儲存），並在每次讀寫前確認個案擁有者；私有資料的憑證只在後端。後端網址設定在 `data/backend.json`。
+
+| 檔案 | 用途 |
+|---|---|
+| `backend/case-api/` | 個案後端：登入（GitHub OAuth，只允許名單內帳號）、個案權限、讀寫私有資料、只接受受控事件範本；引擎輸入由後端以 case-core.js 重組 |
+| `.github/workflows/eko-case-api-deploy.yml` | 手動部署個案後端（Cloudflare Workers） |
+| `tests/q26-q37-diag.result.txt` | Q26–Q37 是否被引擎採用的實測 |

@@ -1,0 +1,17 @@
+  通過 發起登入：導向 GitHub，帶 state 與 PKCE（S256）
+  通過 登入 cookie：HttpOnly、SameSite=Lax、Path=/auth、10 分鐘： Path=/auth; HttpOnly; SameSite=Lax; Max-Age=600
+  通過 state 本身不含 PKCE verifier 或 nonce 原文
+  通過 同一個瀏覽器回呼：登入成功、取得工作階段
+  通過 回呼後清除登入 cookie（state 失效）
+  通過 工作階段可用
+  通過 重放回呼（cookie 已清除）→ 拒絕：{"error":"登入狀態與這個瀏覽器不符（或已使用過），請回首頁重新登入"}
+  通過 重放回呼（攻擊者留下舊 cookie）→ 授權碼已用過，拒絕：401
+  通過 缺少登入 cookie（別的瀏覽器開啟回呼）→ 拒絕：{"error":"登入狀態與這個瀏覽器不符（或已使用過），請回首頁重新登入"}
+  通過 cookie 屬於另一次登入（不符）→ 拒絕：{"error":"登入狀態與這個瀏覽器不符（或已使用過），請回首頁重新登入"}
+  通過 state 遭竄改 → 拒絕：{"error":"登入狀態無效或已逾時，請回首頁重新登入"}
+  通過 缺少 state → 拒絕：{"error":"登入狀態無效或已逾時，請回首頁重新登入"}
+  通過 偽造 cookie（簽章不符）→ 拒絕：{"error":"登入狀態與這個瀏覽器不符（或已使用過），請回首頁重新登入"}
+  通過 原瀏覽器第一次回呼仍可登入
+  通過 攔截授權碼但沒有 PKCE verifier → GitHub 不換發 token：{"error": "invalid_grant", "error_description": "PKCE verification failed"}
+  通過 不允許的返回網址 → 拒絕
+結果：全部通過

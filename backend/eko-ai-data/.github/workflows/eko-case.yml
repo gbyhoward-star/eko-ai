@@ -1,0 +1,40 @@
+# 放在私有資料 repo（gbyhoward-star/eko-ai-data）：個案背景處理（TEST-ONLY）
+# 網頁送出答案或事件（寫入 cases/<個案>/answers 或 requests）→ 這裡處理 → 結果寫回同一個私有 repo。
+# 程式碼與受控事件範本取自公開 repo gbyhoward-star/eko-ai，固定在已審查的 commit（EKO_CODE_REF，必須是 40 碼 SHA，不接受分支名）；
+# 個案資料不離開這個私有 repo，只送到 EKO 測試引擎。
+name: EKO 個案背景處理（TEST-ONLY）
+on:
+  push:
+    branches: [main]
+    paths: ['cases/*/answers/**', 'cases/*/requests/**']
+  schedule: [{ cron: '23 * * * *' }]
+  workflow_dispatch: {}
+permissions: { contents: write }
+concurrency: { group: eko-case, cancel-in-progress: false }
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: data }
+      - name: 確認程式固定在已審查的 commit
+        env: { REF: "${{ vars.EKO_CODE_REF }}" }
+        run: '[[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "EKO_CODE_REF 必須是已審查 commit 的 40 碼 SHA（Settings → Variables）"; exit 1; }'
+      - uses: actions/checkout@v4
+        with: { repository: gbyhoward-star/eko-ai, ref: "${{ vars.EKO_CODE_REF }}", path: code, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: 處理個案（基準、事件、重評、通知）
+        run: node code/scripts/case-worker.mjs
+        env:
+          DATA_DIR: data
+          EKO_API: ${{ vars.EKO_API || 'https://eko-rules-test.maggie-28f.workers.dev' }}
+      - name: 寫回結果
+        working-directory: data
+        run: |
+          git config user.name "eko-case-bot"; git config user.email "eko-case-bot@users.noreply.github.com"
+          git add cases control 2>/dev/null || true
+          if git diff --cached --quiet; then echo "沒有變更"; exit 0; fi
+          git commit -qm "背景處理結果（$(date -u +%FT%TZ)）"
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep $((i*3)); done
+          echo "寫回失敗"; exit 1

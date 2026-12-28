@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+// EKO 個案背景程序（在私有資料 repo 的 GitHub Actions 執行；TEST-ONLY）
+// 讀：DATA_DIR/cases/<個案>/answers/r<版>.json（網頁送出的答案與引擎輸入）、cases/<個案>/requests/*.json（網頁送入的受控事件）
+// 做：每一版答案 → /v1/generate 產生基準（prev=null）；每則事件 → 依這個個案該版答案判斷適用性與證據 → 需要時以同一份答案＋該版基準報告（prev）重評
+//     同一事件版本只通知一次；康和（虛構對照企業）每則事件一起判斷，留下判斷理由。
+// 寫：cases/<個案>/state.json（摘要）、cases/<個案>/baseline-r<版>.json（完整基準回應，重評用）、control/KANGHE-baseline.json
+// 程式碼與事件範本來自公開 repo（CODE_DIR）；個案資料只在私有資料 repo（DATA_DIR）。
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { createRequire } from 'node:module';
+const req = createRequire(import.meta.url), P = req('./eko-proc.cjs'), K = req('../case-core.js');
+const CODE = new URL('..', import.meta.url).pathname, DATA = path.resolve(process.env.DATA_DIR || '.');
+const API = (process.env.EKO_API || 'https://eko-rules-test.maggie-28f.workers.dev').replace(/\/$/, '');
+const MAX_TRIES = Number(process.env.EKO_MAX_TRIES || 24);
+const now = () => new Date().toISOString(), sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const by = process.env.GITHUB_ACTIONS ? 'GitHub Actions（私有資料 repo）' : '本機執行';
+const rd = (f) => JSON.parse(fs.readFileSync(f, 'utf8')), wr = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); };
+const ok = (f) => fs.existsSync(f);
+let TPL, CODES, FX;
+try { TPL = rd(CODE + 'data/event-templates.json').templates; CODES = rd(CODE + 'data/codes.json'); FX = rd(CODE + 'data/test-firms.json'); }
+catch (e) { console.error('程式端資料讀取失敗，停止：' + e.message); process.exit(2); }
+const CRITERIA_OK = ['multi', 'persist', 'competitor', 'standard'];
+const LBL = Object.fromEntries((CODES.INDUSTRIES || []).map(([k, t]) => [k, t]));
+class EngineError extends Error { constructor(m, transient, status) { super(m); this.transient = transient; this.status = status; } }
+
+async function gen(intake, prev) {
+  const body = JSON.stringify({ intake, profile: intake.profile, at: now(), prev: prev ? { report: prev.report, ledger: prev.ledger, assessment: prev.assessment } : null });
+  let r, t; try { r = await fetch(API + '/v1/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }); t = await r.text(); } catch (e) { throw new EngineError('連不上引擎：' + e.message, true, 0); }
+  let j = null; try { j = JSON.parse(t); } catch (_) {}
+  const detail = j && j.error ? '：' + String(j.error).slice(0, 160) : '';
+  if (r.status >= 500 || r.status === 429) throw new EngineError('引擎暫時錯誤 HTTP ' + r.status + detail, true, r.status);
+  if (!r.ok || !j || j.error) throw new EngineError('引擎拒絕 HTTP ' + r.status + detail, false, r.status);
+  const hv = r.headers.get('x-eko-version');
+  return { j, meta: { api: API, at: now(), status: r.status, request_sha256: sha(body), response_sha256: sha(t), engine_version: K.adapt(j, hv).version, version_source: K.adapt(j, hv).src.version, schema: (j.ledger || {}).schema || null, mock: !!j.MOCK } };
+}
+const label = (m) => (m.mock ? '模擬引擎（本機驗收，不是 EKO 規則）' : 'EKO 測試引擎 ' + m.api.replace('https://', '')) + '，' + m.at;
+const summ = (j) => { const a = K.adapt(j); return { direction: a.direction, decision: a.decision, basis: a.basis, needs: a.needs, actions: a.engine_action, version: a.version, src: a.src, sample: a.sample, bridge_version: a.bridge_version, bridge_commit: a.bridge_commit }; };
+
+// 對照企業（康和，虛構）：基準快取一次
+const KF = FX.firms.find((f) => f.id === 'KANGHE');
+async function controlBase() {
+  const f = path.join(DATA, 'control/KANGHE-baseline.json'); if (ok(f)) return rd(f);
+  const b = await gen(KF.engine_request.intake, null); const o = { at: now(), meta: b.meta, summary: summ(b.j), response: b.j }; wr(f, o); return o;
+}
+
+const cases = ok(path.join(DATA, 'cases')) ? fs.readdirSync(path.join(DATA, 'cases')).filter((d) => /^EKO-C-[0-9A-Za-z-]+$/.test(d)) : [];
+let touched = 0;
+for (const id of cases) {
+  const dir = path.join(DATA, 'cases', id), SF = path.join(dir, 'state.json');
+  let st; try { st = ok(SF) ? rd(SF) : {}; } catch (e) { console.error(id + '：state.json 損壞，略過此個案（不覆寫）'); continue; }
+  st = Object.assign({ case_id: id, baselines: {}, requests: {}, processed: {}, reevals: [], notices: [], control: {}, pending: {}, logs: [] }, st);
+  const log = (step, text, ev) => st.logs.unshift({ at: now(), step, event: ev || null, text, by });
+  const before = JSON.stringify(st);
+  const revs = ok(path.join(dir, 'answers')) ? fs.readdirSync(path.join(dir, 'answers')).map((f) => (f.match(/^r(\d+)\.json$/) || [])[1]).filter(Boolean).map(Number).sort((a, b) => a - b) : [];
+  // 1) 每一版答案產生基準
+  for (const rev of revs) {
+    const B = st.baselines[rev]; if (B && (B.status === 'ok' || B.status === 'rejected')) continue;
+    let A; try { A = rd(path.join(dir, 'answers', 'r' + rev + '.json')); } catch (e) { st.baselines[rev] = { rev, status: 'rejected', error: '答案檔格式錯誤：' + e.message, at: now() }; continue; }
+    try {
+      const b = await gen(A.intake, null), file = 'baseline-r' + rev + '.json';
+      wr(path.join(dir, file), { case_id: id, rev, at: b.meta.at, meta: b.meta, response: b.j });
+      st.baselines[rev] = { rev, status: 'ok', at: b.meta.at, submitted_at: A.submitted_at, answers_sha256: sha(JSON.stringify(A.intake)), file, engine: b.meta, label: label(b.meta), summary: summ(b.j) };
+      log('baseline', '第 ' + rev + ' 版答案 → 基準報告完成（' + label(b.meta) + '）');
+    } catch (e) {
+      const p = (B && B.tries) || 0;
+      st.baselines[rev] = { rev, status: e.transient && p + 1 < MAX_TRIES ? 'retry' : 'rejected', tries: p + 1, error: e.message, at: now() };
+      log('baseline', '第 ' + rev + ' 版答案 → 基準' + (st.baselines[rev].status === 'retry' ? '暫時無法產生，下一輪重試' : '無法產生') + '（' + e.message + '）');
+    }
+  }
+  // 2) 事件請求
+  const rq = ok(path.join(dir, 'requests')) ? fs.readdirSync(path.join(dir, 'requests')).filter((f) => f.endsWith('.json')).sort() : [];
+  for (const rf of rq) {
+    const R0 = st.requests[rf]; if (R0 && ['done', 'duplicate', 'rejected'].includes(R0.status)) continue;
+    let Q; try { Q = rd(path.join(dir, 'requests', rf)); } catch (e) { st.requests[rf] = { status: 'rejected', at: now(), note: '請求檔格式錯誤' }; continue; }
+    const T = TPL.find((t) => t.id === Q.event_id), ver = Number(Q.version);
+    if (!T || !(ver >= 1)) { st.requests[rf] = { status: 'rejected', at: now(), note: '不是受控事件範本或版本無效：' + Q.event_id + ' v' + Q.version }; log('request', st.requests[rf].note); continue; }
+    const ev = Object.assign(JSON.parse(JSON.stringify(T)), { version: ver }), k = P.key(ev);
+    if (st.processed[k]) { st.requests[rf] = { status: 'duplicate', at: now(), event_key: k, submitted_at: Q.submitted_at, note: '同一事件版本已處理過（' + st.processed[k].at + '），不重複通知' }; log('resend', k + '：重送同一版本，不重複處理、不重複通知', k); continue; }
+    const rev = Number(Q.answers_rev), B = st.baselines[rev];
+    if (!B || B.status !== 'ok') { st.requests[rf] = Object.assign({}, R0, { status: B && B.status === 'rejected' ? 'rejected' : 'waiting_baseline', at: now(), event_key: k, note: B && B.status === 'rejected' ? '第 ' + rev + ' 版基準無法產生，事件無法判斷' : '等待第 ' + rev + ' 版基準報告' }); continue; }
+    const A = rd(path.join(dir, 'answers', 'r' + rev + '.json')), base = rd(path.join(dir, B.file)), pf = A.intake.profile || {};
+    const firm = { id, name: pf.name || id, industry: pf.industry, industry_label: LBL[pf.industry] || pf.industry, region: pf.region, big_customer: pf.bigCust === 'yes', baseline: { source: B.label, direction: B.summary.direction } };
+    const pre = P.process(ev, [firm], {}, [], now()), rv0 = pre.reevals[0], runs = {}; let eng = null, engErr = null, retry = false;
+    if (rv0.m2_level === 'TRIGGER_M1') {
+      const bad = ((ev.eko_signal.value || {}).criteria || []).filter((c) => !CRITERIA_OK.includes(c));
+      if (bad.length) engErr = '事件訊號的結構性判準含引擎未定義的值（' + bad.join('、') + '）';
+      else {
+        const it = JSON.parse(JSON.stringify(A.intake)); it.signals = it.signals || {}; it.signals[ev.eko_signal.key] = Object.assign({}, ev.eko_signal.value);
+        try { const a = await gen(it, base.response); eng = { meta: a.meta, summary: summ(a.j), diff: K.diffOf(a.j) }; runs[rv0.id] = { before_dir: B.summary.direction, after_dir: eng.summary.direction, reasons: (eng.diff && eng.diff.reasons) || [], meta: { label: label(a.meta), ...a.meta } }; delete st.pending[k]; }
+        catch (e) { if (e.transient) { const p = st.pending[k] = st.pending[k] || { tries: 0, first_at: now() }; p.tries++; p.last_at = now(); p.last_error = e.message; if (p.tries < MAX_TRIES) retry = true; else { p.status = 'stopped'; p.stop_reason = '重試 ' + p.tries + ' 次仍失敗'; engErr = e.message; } } else engErr = e.message; }
+      }
+    }
+    if (retry) { st.requests[rf] = { status: 'retry', at: now(), event_key: k, submitted_at: Q.submitted_at, note: '引擎暫時錯誤，下一輪重試（' + st.pending[k].last_error + '）' }; log('retry', k + '：' + st.pending[k].last_error + '，保留待重評', k); continue; }
+    const o = P.process(ev, [firm], runs, st.notices.map((n) => n.id), now()), rv = o.reevals[0];
+    const bref = { rev, at: B.at, submitted_at: B.submitted_at, response_sha256: B.engine.response_sha256, answers_sha256: B.answers_sha256, label: B.label };
+    Object.assign(rv, { baseline_ref: bref, before_detail: B.summary, after_detail: eng ? eng.summary : null, engine_diff: eng ? eng.diff : null, engine: eng ? eng.meta : null, engine_error: engErr,
+      event: { key: k, title: ev.title, summary: ev.summary, source: ev.source, evidence_status: ev.evidence_status, evidence: P.classify(ev).evidence.join('：'), published_at: ev.published_at, effective_at: ev.effective_at, scope: ev.scope, signal: ev.eko_signal } });
+    st.reevals = st.reevals.filter((x) => x.event !== k).concat([rv]);
+    for (const n of o.notices) if (!engErr && !st.notices.some((x) => x.id === n.id)) st.notices.push(Object.assign(n, { baseline_ref: bref, engine_diff: rv.engine_diff, engine_needs: eng ? eng.summary.needs : [], engine_actions: eng ? eng.summary.actions : null, by }));
+    for (const l of o.logs) log(l.step, l.text, l.event);
+    if (engErr) log('reeval', k + '：引擎無法重評（' + engErr + '），不發通知', k);
+    // 對照企業：同一事件一起判斷
+    try {
+      const cb = await controlBase(), cf = { id: 'KANGHE', name: KF.name, industry: KF.industry, industry_label: KF.industry_label, region: KF.region, big_customer: KF.big_customer, baseline: { source: label(cb.meta), direction: cb.summary.direction } };
+      const c0 = P.process(ev, [cf], {}, [], now()).reevals[0], cruns = {};
+      if (c0.m2_level === 'TRIGGER_M1') { const it = JSON.parse(JSON.stringify(KF.engine_request.intake)); it.signals = it.signals || {}; it.signals[ev.eko_signal.key] = Object.assign({}, ev.eko_signal.value); const a = await gen(it, cb.response); cruns[c0.id] = { before_dir: cb.summary.direction, after_dir: K.adapt(a.j).direction, reasons: (K.diffOf(a.j) || {}).reasons || [], meta: { label: label(a.meta), ...a.meta } }; }
+      const c = P.process(ev, [cf], cruns, [], now()).reevals[0];
+      st.control[k] = { firm: 'KANGHE', name: KF.name, applicability: c.applicability, level: c.m2_level, reason: c.reason, m2_reason: c.m2_reason, before: c.before, after: c.after, at: now() };
+    } catch (e) { st.control[k] = { firm: 'KANGHE', name: KF.name, error: '對照企業判斷暫時失敗：' + e.message, at: now() }; }
+    st.processed[k] = { at: now(), level: rv.m2_level, baseline_rev: rev, request: rf };
+    st.requests[rf] = { status: 'done', at: now(), event_key: k, submitted_at: Q.submitted_at, level: rv.m2_level, note: rv.m2_reason };
+  }
+  if (JSON.stringify(st) !== before) { st.updated_at = now(); st.engine = { api: API }; st.logs = st.logs.slice(0, 200); wr(SF, st); touched++; }
+  console.log(id, '｜答案版本', revs.join(',') || '—', '｜基準', Object.values(st.baselines).map((b) => 'r' + b.rev + ':' + b.status).join(',') || '—', '｜事件', Object.values(st.requests).map((r) => (r.event_key || '?') + ':' + r.status).join(',') || '—', '｜通知', st.notices.length);
+}
+console.log('個案', cases.length, '；有更新', touched);
