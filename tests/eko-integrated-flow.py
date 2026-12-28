@@ -51,38 +51,43 @@ try:
             pg.click(f'button[data-go="assess"][data-sec="{sec}"] >> nth=-1'); pg.wait_for_timeout(500)
             for _ in range(3): pg.evaluate(FILL, {'Q1': 4}); pg.wait_for_timeout(150)
             pg.click('#next-sec'); pg.wait_for_timeout(700)
-        pg.click('#generate'); pg.wait_for_selector('text=背景基準', timeout=15000); pg.wait_for_timeout(800)
+        # ---- 情境一：報告一出現就關頁 ----
+        pg.click('#generate'); pg.wait_for_selector('text=商模策略的第一步', timeout=15000)
         txt = pg.inner_text('main'); shot(pg, '報告首屏與背景基準')
         check('報告首屏：流程圖＋「商模策略的第一步」＋「有期限的外部要求」', all(k in txt for k in ['建議方向', '資源或證據缺口', '商模策略的第一步', '有期限的外部要求']))
-        check('產生報告後自動保存這一版答案（不必打開警報）', '已保存第 1 版答案' in txt)
-        cs = cases(); check('後端建立一個企業個案', len(cs) == 1, cs); cid = cs[0]
-        A1 = json.load(open(f'{DATA}/cases/{cid}/answers/r1.json'))
+        pg.close(); time.sleep(1.0); print('   （報告一出現就關閉頁面，沒有等「已保存」）')
+        cs = cases(); saved_before_close = len(cs) == 1
+        print('   關頁當下已保存：', '是' if saved_before_close else '否（下次開頁補存）')
+        pg = cx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); login(pg, 'howard-test@example.com')
+        for sel in ['button[data-go="dash"]', 'button:has-text("商模診斷報告")', 'button:has-text("看完整報告")']:
+            if pg.query_selector('text=背景基準'): break
+            try: pg.click(sel + ' >> nth=0', timeout=1500); pg.wait_for_timeout(1500)
+            except Exception: pass
+        pg.wait_for_selector('text=已保存第 1 版答案', timeout=15000); cs = cases()
+        check('報告一出現就關頁：重新開頁後基準與個案編號都在，且只有一個個案、一版答案', len(cs) == 1 and len(os.listdir(f'{DATA}/cases/{cs[0]}/answers')) == 1, '關頁當下已保存' if saved_before_close else '重新開頁補存')
+        cid = cs[0]; A1 = json.load(open(f'{DATA}/cases/{cid}/answers/r1.json'))
         check('保存的是送進引擎的同一份輸入（Q1=4、主要競爭方式 CRBM）與這份報告的摘要', A1['source'] == 'eko-page' and A1['intake']['answers']['Q1'] == 4 and A1['page']['at'])
-        # ---- 2) 從未點開警報，直接關頁 ----
-        pg.close(); print('   （產生報告後沒有點開警報，直接關閉頁面）')
-        worker('基準（頁面已關閉）'); S1 = state(cid); B1 = S1['baselines']['1']; check('關頁後背景仍以第 1 版答案產生基準', B1['status'] == 'ok')
-        # ---- 3) 同一台瀏覽器重新開頁、重新登入同一企業 → 送事件 → 關頁 ----
-        pg = cx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
-        login(pg, 'howard-test@example.com')
-        sto = pg.evaluate("JSON.stringify(Object.assign({}, localStorage))")
-        check('瀏覽器沒有存個案後端的工作階段', 'session' not in sto or 'eko_case' in sto)
-        pg.click('button[data-go="assess"][data-sec="0"] >> nth=-1') if False else None
-        pg.evaluate("document.querySelector('[data-go=\"report\"],[data-go=\"dash\"]') && document.querySelector('[data-go=\"report\"],[data-go=\"dash\"]').click()"); pg.wait_for_timeout(1200)
-        if not pg.query_selector('#eko-bell'):
-            btns = pg.evaluate("[...document.querySelectorAll('button')].filter(e=>e.offsetParent).map(e=>(e.dataset.go||'')+'|'+e.innerText.slice(0,12)).join(' ; ')"); print('   按鈕：', btns[:400])
-            for sel in ['button[data-go="dash"]', 'button:has-text("看報告")', 'button:has-text("商模診斷報告")']:
-                try: pg.click(sel + ' >> nth=0', timeout=1500); pg.wait_for_timeout(1200)
-                except Exception: pass
-                if pg.query_selector('#eko-bell'): break
-        pg.wait_for_selector('#eko-bell', timeout=8000); check('重新登入後回到同一企業的報告，出現「市場事件與警報」', True)
-        dump = pg.evaluate("Object.keys(localStorage).map(k=>{const v=localStorage.getItem(k);let o=null;try{o=JSON.parse(v)}catch(_){};return k+' => '+(o&&o.intake?JSON.stringify(o.intake.eko_case)+' versions='+(o.versions||[]).map(x=>x.at).join(','):(v||'').slice(0,120))}).join('\\n')"); print('   localStorage：\n' + dump)
-        check('重新登入後沒有重建答案版本（仍只有第 1 版）', len(os.listdir(f'{DATA}/cases/{cid}/answers')) == 1)
+        check('答案大小在 keepalive 上限內（關頁也送得完）', os.path.getsize(f'{DATA}/cases/{cid}/answers/r1.json') < 120000, os.path.getsize(f'{DATA}/cases/{cid}/answers/r1.json'))
+        pgA = pg   # 舊畫面：停在第 1 版報告
+        # ---- 情境二：另一個分頁改答產生第 2 版 → 從舊畫面送事件 ----
+        pgB = cx.new_page(); pgB.on('pageerror', lambda e: errs.append(str(e))); login(pgB, 'howard-test@example.com')
+        pgB.wait_for_timeout(1500)
+        for sec in range(5):
+            pgB.click('button[data-go="hub"] >> nth=0') if pgB.query_selector('button[data-go="hub"]') else None; pgB.wait_for_timeout(500)
+            pgB.click(f'button[data-go="assess"][data-sec="{sec}"] >> nth=-1')
+            pgB.wait_for_timeout(400)
+            for _ in range(3): pgB.evaluate(FILL, {'Q1': 5}); pgB.wait_for_timeout(120)
+            pgB.click('#next-sec'); pgB.wait_for_timeout(600)
+        pgB.click('#generate'); pgB.wait_for_selector('text=已保存第 2 版答案', timeout=15000); check('另一個分頁改答（Q1=5）產生第 2 版', len(os.listdir(f'{DATA}/cases/{cid}/answers')) == 2)
+        pgB.close()
+        worker('第 1、2 版基準'); S1 = state(cid); B1 = S1['baselines']['1']; check('背景以第 1 版與第 2 版答案各產生一份基準', B1['status'] == 'ok' and S1['baselines']['2']['status'] == 'ok')
+        pg = pgA; pg.wait_for_selector('#eko-bell', timeout=8000); check('舊畫面也有「市場事件與警報」入口', True)
         pg.click('#eko-bell'); pg.wait_for_timeout(2500)
         if not pg.query_selector('#eko-send'): print('   面板：', pg.inner_text('#eko-ov')[:500])
-        pg.wait_for_selector('#eko-send'); shot(pg, '市場事件面板')
-        check('面板顯示背景基準（第 1 版、EKO 引擎）', '第 1 版答案' in pg.inner_text('#eko-ov'))
+        pg.wait_for_selector('#eko-send'); shot(pg, '市場事件面板_舊畫面')
+        ov = pg.inner_text('#eko-ov'); check('舊畫面面板：依第 1 版判斷，並提示已有較新的第 2 版、要用最新版請重新整理', '第 1 版答案' in ov and '較新的第 2 版' in ov and '重新整理' in ov)
         pg.select_option('#eko-ev', 'EVT-CASE-SUB'); pg.fill('#eko-ver', '1'); pg.click('#eko-send'); pg.wait_for_selector('text=已送出 EVT-CASE-SUB v1'); shot(pg, '事件已送出')
-        check('送出後顯示處理狀態，可關頁', '已送出，等待背景程序' in pg.inner_text('#eko-ov'))
+        check('送出後顯示處理狀態，並寫明依第 1 版、不是最新版', '已送出，等待背景程序' in pg.inner_text('#eko-ov') and '依第 1 版答案，不是最新版' in pg.inner_text('#eko-ov'))
         pg.close(); print('   （送出事件後關閉頁面）')
         worker('事件（頁面已關閉）')
         # ---- 4) 換一台裝置（全新瀏覽器）重新登入看警報：從 EKO 會員的雲端進度找回同一個案 ----

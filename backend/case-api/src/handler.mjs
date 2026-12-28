@@ -150,9 +150,12 @@ export async function handle(req, env) {
       const eid = String((body || {}).event_id || ''), ver = Number((body || {}).version);
       if (!TPL.some((t) => t.id === eid) || !(Number.isInteger(ver) && ver >= 1 && ver <= 999)) return J(h, { error: '只接受受控事件範本，版本須為 1–999 的整數' }, 400);
       const revs = revsOf(await R.list('cases/' + id + '/answers')); if (!revs.length) return J(h, { error: '個案還沒有答案' }, 400);
-      const rev = revs[revs.length - 1], f = Date.now() + '-' + eid + '-v' + ver + '.json';
-      await R.create('cases/' + id + '/requests/' + f, { case_id: id, event_id: eid, version: ver, answers_rev: rev, submitted_at: new Date().toISOString(), by: me }, id + '：送入受控事件 ' + eid + ' v' + ver);
-      return J(h, { file: f, answers_rev: rev }, 201);
+      // 依畫面上選定的答案版本判斷（不默默改用最新版）；沒指定才用最新版。指定的版本不存在一律拒絕
+      const want = body && body.answers_rev != null ? Number(body.answers_rev) : null, latest = revs[revs.length - 1];
+      if (want != null && !revs.includes(want)) return J(h, { error: '指定的答案版本（第 ' + body.answers_rev + ' 版）不存在，請重新整理', latest }, 409);
+      const rev = want != null ? want : latest, f = Date.now() + '-' + eid + '-v' + ver + '.json';
+      await R.create('cases/' + id + '/requests/' + f, { case_id: id, event_id: eid, version: ver, answers_rev: rev, latest_rev_at_submit: latest, rev_source: want != null ? 'screen' : 'latest', submitted_at: new Date().toISOString(), by: me }, id + '：送入受控事件 ' + eid + ' v' + ver + '（第 ' + rev + ' 版答案）');
+      return J(h, { file: f, answers_rev: rev, latest, stale: rev !== latest }, 201);
     }
     return J(h, { error: 'not found' }, 404);
   } catch (e) { return J(h, { error: '後端錯誤：' + e.message }, 502); }

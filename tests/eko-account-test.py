@@ -50,8 +50,13 @@ try:
     check('同一版答案重送只建立一份（第 2 版）', j4['rev'] == 2 and j5['rev'] == 2 and j5.get('existing'))
     a1 = json.load(open(f'{DATA}/cases/{cid}/answers/r1.json')); check('答案版本原樣保存頁面送出的引擎輸入（Q1=4）與頁面報告摘要', a1['source'] == 'eko-page' and a1['intake']['answers']['Q1'] == 4 and a1['page']['inputs_hash'] == 'page-hash-demo')
     worker('基準'); s, j = call(A + '/api/cases/' + cid, auth=S1); B = j['state']['baselines']['1']; check('背景程序以這版答案產生基準', B['status'] == 'ok' and B['page']['inputs_hash'] == 'page-hash-demo')
-    s, j = call(A + '/api/cases/' + cid + '/events', {'event_id': 'EVT-CASE-SUB', 'version': 1}, auth=S1); check('送入受控事件', s == 201 and j['answers_rev'] == 1)
+    s, j = call(A + '/api/cases/' + cid + '/events', {'event_id': 'EVT-CASE-SUB', 'version': 1, 'answers_rev': 1}, auth=S1); check('送入受控事件（指定第 1 版答案）', s == 201 and j['answers_rev'] == 1)
+    s, j = call(A + '/api/cases/' + cid + '/events', {'event_id': 'EVT-CASE-SUB', 'version': 1, 'answers_rev': 7}, auth=S1); check('指定不存在的答案版本 → 409 要求重新整理', s == 409 and '重新整理' in j['error'])
+    # 兩版答案：從舊畫面（第 1 版）送事件 → 依第 1 版；最新版是第 2 版
+    s, jx = call(A + '/api/cases/' + cidI + '/events', {'event_id': 'EVT-CASE-SUB-B', 'version': 1, 'answers_rev': 1}, auth=S1); check('兩版答案時從舊畫面送事件：記錄第 1 版、標示不是最新版', s == 201 and jx['answers_rev'] == 1 and jx['latest'] == 2 and jx['stale'])
     worker('事件（頁面已關閉）')
+    sI = json.load(open(f'{DATA}/cases/{cidI}/state.json')); rI = [r for r in sI['reevals'] if r['event']['key'] == 'EVT-CASE-SUB-B_v1']
+    check('後端依畫面選定的第 1 版答案與基準判斷（不是最新的第 2 版）', rI and rI[0]['baseline_ref']['rev'] == 1, rI and rI[0]['baseline_ref']['rev'])
     s, e1b = call('http://127.0.0.1:9966/v1/account/enter', {'email': 'howard-test@example.com', 'password': 'pw-12345678'})
     s, j = call(A + '/auth/eko', {'token': e1b['token']}); S1b = j['session']; check('重新登入（新的 EKO 會員 token）仍是同一位擁有者', s == 200 and e1b['token'] != e1['token'])
     s, j = call(A + '/api/cases/' + cid, auth=S1b); st = j['state']; rv = [r for r in st['reevals'] if r['event']['key'] == 'EVT-CASE-SUB_v1'][0]
