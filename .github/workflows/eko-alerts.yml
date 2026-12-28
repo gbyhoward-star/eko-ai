@@ -1,5 +1,5 @@
 name: EKO 背景排程與 Pages 發布（TEST-ONLY）
-# 每小時與每次推送：取回上一輪已發布的狀態 → 處理新事件（暫時錯誤保留待重評）→ 只把首頁與公開 JSON 部署到 Pages。
+# 每小時與每次推送：取回上一輪已發布的狀態 → 處理新事件（暫時錯誤保留待重評）→ 只把網頁檔與公開 JSON 部署到 Pages。
 # 讀取失敗一律停止，不部署，所以已發布的通知不會被清空或重發。狀態不回寫 repo，不需要 contents: write。
 on:
   schedule:
@@ -30,8 +30,8 @@ jobs:
       - name: 只打包首頁與公開 JSON
         run: |
           mkdir -p _site/data
-          cp index.html eko-events.json _site/
-          cp data/eko-notices.json _site/data/
+          cp index.html app.js alerts.html eko-events.json _site/
+          cp data/eko-notices.json data/q37.json data/codes.json data/test-firms.json _site/data/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }

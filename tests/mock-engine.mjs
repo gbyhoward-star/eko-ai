@@ -4,6 +4,7 @@ let fail = 0, after = 0, calls = 0; const LOG = process.env.MOCK_LOG || '/tmp/ek
 http.createServer(async (q, s) => {
   let b = ''; for await (const c of q) b += c; const u = new URL(q.url, 'http://x');
   const J = (o, st = 200) => { s.writeHead(st, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); s.end(JSON.stringify(o)); };
+  if (q.method === 'OPTIONS') { s.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' }); return s.end(); }
   if (u.pathname === '/__fail') { fail = Number(u.searchParams.get('n') || 1); after = Number(u.searchParams.get('after') || 0); return J({ fail, after }); }
   if (u.pathname === '/__calls') return J({ calls });
   if (u.pathname !== '/v1/generate') return J({ error: 'not found' }, 404);
