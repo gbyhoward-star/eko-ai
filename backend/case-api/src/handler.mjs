@@ -98,11 +98,12 @@ export async function handle(req, env) {
       return new Response(null, { status: 302, headers: { location: back.toString(), 'cache-control': 'no-store', 'set-cookie': clear } });
     }
     if (u.pathname === '/auth/eko' && req.method === 'POST') {
-      // 沿用現行 EKO 會員登入：頁面送來 EKO 會員 token，後端向 EKO 會員服務確認身分（EKO_ACCOUNT_VERIFY_URL），通過才發本後端的短期工作階段
+      // 沿用現行 EKO 會員登入：頁面送來 EKO 會員 token，後端向 EKO 金流服務 /v1/me 確認身分（EKO_ACCOUNT_VERIFY_URL），通過才發本後端的短期工作階段
       if (!env.EKO_ACCOUNT_VERIFY_URL) return J(h, { error: 'EKO 會員登入尚未開通（缺 EKO_ACCOUNT_VERIFY_URL）' }, 501);
       const b = await req.json().catch(() => null), tok = String((b && b.token) || ''); if (!tok || tok.length > 4096) return J(h, { error: '缺少 EKO 會員登入' }, 400);
-      let vj = null; try { const vr = await fetch(env.EKO_ACCOUNT_VERIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ token: tok }) }); vj = vr.ok ? await vr.json() : null; } catch (_) { vj = null; }
-      const email = String((vj && vj.status === 'ok' && (vj.email || (vj.account && vj.account.email))) || '').toLowerCase();
+      // 現有介面：EKO 金流服務 GET /v1/me（Authorization: Bearer <EKO 會員 token>）回 { member: { email }, entitlement }，與現行頁面查付費狀態同一個端點
+      let vj = null; try { const vr = await fetch(env.EKO_ACCOUNT_VERIFY_URL, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json' } }); vj = vr.ok ? await vr.json() : null; } catch (_) { vj = null; }
+      const email = String((vj && ((vj.member && vj.member.email) || vj.email)) || '').toLowerCase();
       if (!email) return J(h, { error: 'EKO 會員登入無效或已逾時，請重新登入' }, 401);
       if (!list(env.EKO_ALLOWED_EMAILS).map((x) => x.toLowerCase()).includes(email)) return J(h, { error: '此 EKO 帳號沒有測試權限' }, 403);
       const exp = Math.floor(Date.now() / 1000) + SESSION_TTL; return J(h, { session: await seal(env, { l: 'eko:' + email, exp, k: 'session' }), login: email, exp });
@@ -119,8 +120,12 @@ export async function handle(req, env) {
       return J(h, { cases: mine });
     }
     if (u.pathname === '/api/cases' && req.method === 'POST') {
-      const id = newId(), A = await answerDoc(body, id, 1, me); if (A.err) return J(h, { error: A.err }, 400);
-      await R.create('cases/' + id + '/owner.json', { case_id: id, owner: me, created_at: A.doc.submitted_at, name: A.name }, id + '：建立個案');
+      const idem = String((body && body.idem) || '').slice(0, 80);
+      if (idem) {   // 同一版重試：已建立過就回傳同一個個案（不重複建立基準）
+        const ds = (await R.list('cases')).filter((x) => x.type === 'dir' && ID_RE.test(x.name)).map((x) => x.name).sort().reverse().slice(0, 40);
+        for (const d of ds) { const o = await R.read('cases/' + d + '/owner.json'); if (o && o.owner === me && o.idem === idem) return J(h, { id: d, rev: 1, existing: true }, 200); } }
+      const id = newId(), A = await answerDoc(body, id, 1, me); if (A.err) return J(h, { error: A.err }, 400); A.doc.idem = idem || null;
+      await R.create('cases/' + id + '/owner.json', { case_id: id, owner: me, created_at: A.doc.submitted_at, name: A.name, idem: idem || null }, id + '：建立個案');
       await R.create('cases/' + id + '/answers/r1.json', A.doc, id + '：第 1 版答案');
       return J(h, { id, rev: 1 }, 201);
     }
@@ -135,7 +140,9 @@ export async function handle(req, env) {
     if (m[4] && req.method === 'GET') { const b = await R.read('cases/' + id + '/reeval-' + m[4] + '.json'); return b ? J(h, b) : J(h, { error: '重評結果尚未產生' }, 404); }
     if (m[3] && req.method === 'GET') { const b = await R.read('cases/' + id + '/baseline-r' + Number(m[3]) + '.json'); return b ? J(h, b) : J(h, { error: '基準尚未產生' }, 404); }
     if (m[2] === '/answers' && req.method === 'POST') {
-      for (let i = 0; i < 3; i++) { const rev = (revsOf(await R.list('cases/' + id + '/answers')).pop() || 0) + 1, A = await answerDoc(body, id, rev, me); if (A.err) return J(h, { error: A.err }, 400);
+      const idem = String((body && body.idem) || '').slice(0, 80);
+      if (idem) { const revs = revsOf(await R.list('cases/' + id + '/answers')); for (const r of revs.slice(-12)) { const d = await R.read('cases/' + id + '/answers/r' + r + '.json'); if (d && d.idem === idem) return J(h, { id, rev: r, existing: true }, 200); } }
+      for (let i = 0; i < 3; i++) { const rev = (revsOf(await R.list('cases/' + id + '/answers')).pop() || 0) + 1, A = await answerDoc(body, id, rev, me); if (A.err) return J(h, { error: A.err }, 400); A.doc.idem = idem || null;
         try { await R.create('cases/' + id + '/answers/r' + rev + '.json', A.doc, id + '：第 ' + rev + ' 版答案'); return J(h, { id, rev }, 201); } catch (e) { if (e.code !== 409) throw e; } }
       return J(h, { error: '同時有其他送出，請再試一次' }, 409);
     }

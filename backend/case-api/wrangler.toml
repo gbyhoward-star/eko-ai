@@ -8,6 +8,7 @@ workers_dev = true
 ALLOWED_ORIGINS = "https://gbyhoward-star.github.io,https://huhu911-hub.github.io"
 ALLOWED_LOGINS = "gbyhoward-star"
 DATA_REPO = "gbyhoward-star/eko-ai-data"
-# 沿用現行 EKO 會員登入：EKO 會員服務的身分確認端點（待 Maggie 提供；未設定時 /auth/eko 回 501）
-EKO_ACCOUNT_VERIFY_URL = ""
+# 沿用現行 EKO 會員登入：用 EKO 金流服務現有的 GET /v1/me（Bearer 會員 token → member.email）確認身分
+EKO_ACCOUNT_VERIFY_URL = "https://eko-billing-test.maggie-28f.workers.dev/v1/me"
+# 測試名單（逗號分隔的 EKO 會員 Email）；空白＝沒有人能用
 EKO_ALLOWED_EMAILS = ""

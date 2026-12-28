@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """驗收：沿用現行 EKO 會員登入的個案後端（/auth/eko）＋現行頁面的引擎輸入（intake 模式）＋背景程序。
-模擬：EKO 會員服務（tests/mock-eko-account.mjs，含提議的 /v1/account/verify）、私有資料 repo（mock-github）、引擎（mock-engine）。"""
+模擬：EKO 會員與金流服務（tests/mock-eko-account.mjs；身分確認用現有的 /v1/me）、私有資料 repo（mock-github）、引擎（mock-engine）。"""
 import os, sys, subprocess, time, socket, json, urllib.request, urllib.error, shutil
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.chdir(ROOT)
 DATA = '/tmp/eko-acct-test'; shutil.rmtree(DATA, ignore_errors=True); os.makedirs(DATA)
@@ -18,7 +18,7 @@ up(['node', 'tests/mock-github.mjs'], {'PORT': '9944', 'DATA_DIR': DATA, 'MOCK_T
 up(['node', 'tests/mock-eko-account.mjs'], {'PORT': '9966'}, 9966)
 up(['node', 'backend/case-api/dev-server.mjs'], {'PORT': '9955', 'ALLOWED_ORIGINS': 'http://127.0.0.1:8765', 'ALLOWED_LOGINS': 'gbyhoward-star', 'DATA_REPO': 'gbyhoward-star/eko-ai-data', 'DATA_TOKEN': 'test-token',
     'SESSION_SECRET': 'local-test-secret', 'GH_API': 'http://127.0.0.1:9944', 'GH_WEB': 'http://127.0.0.1:9944',
-    'EKO_ACCOUNT_VERIFY_URL': 'http://127.0.0.1:9966/v1/account/verify', 'EKO_ALLOWED_EMAILS': 'howard-test@example.com,second-test@example.com'}, 9955)
+    'EKO_ACCOUNT_VERIFY_URL': 'http://127.0.0.1:9966/v1/me', 'EKO_ALLOWED_EMAILS': 'howard-test@example.com,second-test@example.com'}, 9955)
 OP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def call(url, body=None, auth=None, method=None):
     h = {'Content-Type': 'application/json'}
@@ -44,6 +44,10 @@ try:
     s, j = call(A + '/api/templates', auth=S1); check('受控事件範本由後端提供', s == 200 and len(j['templates']) == 3)
     s, j = call(A + '/api/cases', {'intake': intake, 'page': {'at': '2026-12-29T04:00:00Z', 'inputs_hash': 'page-hash-demo', 'direction': '頁面報告的方向'}}, auth=S1)
     check('以現行頁面的引擎輸入建立個案（第 1 版）', s == 201 and j['rev'] == 1, j); cid = j['id']
+    s, j2 = call(A + '/api/cases', {'intake': intake, 'page': {'at': 'x'}, 'idem': 'v-2026-12-29T04:00:00Z'}, auth=S1); cidI = j2['id']
+    s, j3 = call(A + '/api/cases', {'intake': intake, 'page': {'at': 'x'}, 'idem': 'v-2026-12-29T04:00:00Z'}, auth=S1); check('同一版重試（同一個 idem）只建立一個個案', j3['id'] == cidI and j3.get('existing'))
+    s, j4 = call(A + '/api/cases/' + cidI + '/answers', {'intake': intake, 'idem': 'v2'}, auth=S1); s, j5 = call(A + '/api/cases/' + cidI + '/answers', {'intake': intake, 'idem': 'v2'}, auth=S1)
+    check('同一版答案重送只建立一份（第 2 版）', j4['rev'] == 2 and j5['rev'] == 2 and j5.get('existing'))
     a1 = json.load(open(f'{DATA}/cases/{cid}/answers/r1.json')); check('答案版本原樣保存頁面送出的引擎輸入（Q1=4）與頁面報告摘要', a1['source'] == 'eko-page' and a1['intake']['answers']['Q1'] == 4 and a1['page']['inputs_hash'] == 'page-hash-demo')
     worker('基準'); s, j = call(A + '/api/cases/' + cid, auth=S1); B = j['state']['baselines']['1']; check('背景程序以這版答案產生基準', B['status'] == 'ok' and B['page']['inputs_hash'] == 'page-hash-demo')
     s, j = call(A + '/api/cases/' + cid + '/events', {'event_id': 'EVT-CASE-SUB', 'version': 1}, auth=S1); check('送入受控事件', s == 201 and j['answers_rev'] == 1)
