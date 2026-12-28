@@ -4,7 +4,17 @@
 {
 const $ = (s) => document.querySelector(s), esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'eko_ai_v1', qs = new URLSearchParams(location.search);
-const LIVE = qs.get('engine') === 'live', API = (qs.get('api') || 'https://eko-rules-test.maggie-28f.workers.dev').replace(/\/$/, '');
+const LIVE = qs.get('engine') === 'live';
+const DEFAULT_API = 'https://eko-rules-test.maggie-28f.workers.dev';
+function engineEndpoint() {
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || !qs.has('api')) return DEFAULT_API;
+  try {
+    const u = new URL(qs.get('api'));
+    if (['http:', 'https:'].includes(u.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && !u.username && !u.password) return u.origin;
+  } catch (_) { /* Keep the configured test endpoint. */ }
+  return DEFAULT_API;
+}
+const API = engineEndpoint(), dataNotice = LIVE ? '草稿存在此瀏覽器。送出時會將企業資料與問卷答案傳給 EKO 測試規則服務，請只使用虛構測試資料。' : '資料只存在這台瀏覽器';
 const SECS = [{ t: '新產品開發', comps: ['OFF', 'CAP'] }, { t: '成本重組', comps: ['COS', 'TEC', 'NCR'] }, { t: '新市場滲透（一）', comps: ['CHA', 'REV', 'PAR'] }, { t: '新市場滲透（二）', comps: ['PRO', 'MAR'] }, { t: '創新成果與類型', comps: ['IP', 'IT'] }];
 const OWN = { OFF11: '研發／產品', CAP7: '研發／人資', COS16: '財務／生產', TEC8: '生產／IT', NCR14: '業務／客服', CHA13: '業務', REV15: '業務／財務', PAR9: '採購／事業發展', PRO10: '生產', MAR12: '業務／事業發展' };
 let D = null, C = null, S = null;
@@ -19,11 +29,15 @@ function bridge(st) {   // 再生電力：綠電去重＋同一客戶期限
   const r = st.req, p = st.power; if (r.on !== 'yes') return { state: 'none' };
   const pct = num(r.pct), kwh = num(p.kwh), date = r.date || '', src = [['self', '自發自用'], ['ppa', '購電合約'], ['rec', '再生能源憑證']].filter(([k]) => num(p[k]) != null);
   const miss = []; if (pct == null) miss.push('客戶要求的再生電力比例'); if (!date) miss.push('客戶要求的期限'); if (kwh == null) miss.push('要求範圍一年用電量'); if (!src.length) miss.push('現有綠電（自發、購電合約或憑證）');
-  if (pct != null && num(p.rec) > 0 && p.recFrom === '') miss.push('憑證是否來自購電合約或自發電');
+  if (num(p.rec) > 0 && !['same', 'separate'].includes(p.recFrom)) miss.push('憑證是否來自購電合約或自發電');
+  if (pct != null && (!Number.isFinite(pct) || pct < 0 || pct > 100)) miss.push('有效的再生電力比例（0% 至 100%）');
+  if (kwh != null && (!Number.isFinite(kwh) || kwh <= 0)) miss.push('大於零的年用電量');
+  if (src.some(([k]) => !Number.isFinite(num(p[k])) || num(p[k]) < 0)) miss.push('有效且非負的現有綠電度數');
+  if (p.recFrom === 'same' && num(p.rec) > 0 && !(num(p.self) > 0 || num(p.ppa) > 0)) miss.push('憑證對應的自發自用或購電合約度數');
   const o = { pct, kwh, date, miss, dup: p.recFrom === 'same' && num(p.rec) > 0 };
-  if (pct == null || kwh == null || !src.length) return Object.assign(o, { state: 'missing' });
+  if (miss.length) return Object.assign(o, { state: 'missing' });
   const green = (num(p.self) || 0) + (num(p.ppa) || 0) + (o.dup ? 0 : (num(p.rec) || 0)), need = kwh * pct / 100;
-  return Object.assign(o, { green, need, share: kwh ? green / kwh * 100 : 0, gap: Math.max(0, need - green), state: green >= need ? (miss.length ? 'missing' : 'enough') : 'gap', recExcluded: o.dup ? num(p.rec) : 0 });
+  return Object.assign(o, { green, need, share: kwh ? green / kwh * 100 : 0, gap: Math.max(0, need - green), state: green >= need ? 'enough' : 'gap', recExcluded: o.dup ? num(p.rec) : 0 });
 }
 function compute(st) {
   const Q = QBY(), el = {}, dims = {};
@@ -50,7 +64,7 @@ const dirOf = (j) => { try { const res = j.assessment.main.result, dc = res.deci
 async function engine(st, R) {
   if (!LIVE) return testDouble(st, R);
   const body = JSON.stringify({ intake: intakeOf(st, R.b), profile: st.profile, at: new Date().toISOString(), prev: null });
-  const r = await fetch(API + '/v1/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }); const j = await r.json().catch(() => null);
+  const r = await fetch(API + '/v1/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'error', body }); const j = await r.json().catch(() => null);
   if (!r.ok || !j || j.error) throw new Error((j && j.error) || 'HTTP ' + r.status);
   return { mode: j.MOCK ? 'mock' : 'live', direction: dirOf(j) || '（回應中找不到方向欄位）', decision: ((j.assessment || {}).main || {}).result ? j.assessment.main.result.decision.type : null, basis: ['依 EKO 測試規則服務（' + API.replace('https://', '') + '）'], keys: Object.keys(j), api: API };
 }
@@ -69,7 +83,7 @@ const sel = (id, opts, cur, ph) => `<select id="${id}"><option value="">${esc(ph
 const stepBar = () => { const v = S.view, all = ['profile', 's0', 's1', 's2', 's3', 's4', 'bridge', 'report'], L = ['企業資料', ...SECS.map((s) => s.t), '外部要求與用電', '報告']; return `<div class="steps">${all.map((k, i) => `<span class="${k === v ? 'on' : all.indexOf(v) > i ? 'done' : ''}">${esc(L[i])}</span>`).join('')}</div>`; };
 function vHome() {
   return `<section style="padding:36px 0 20px"><h1>EKO AI<br>商模策略健檢</h1><p style="font-size:20px">填 37 題與企業資料，取得三構面基準、可交辦的第一步，以及綠電資源夠不夠的判斷。</p>
-  <div class="box sm" style="margin:16px 0"><b>測試狀態</b>：引擎 ${LIVE ? '<span class="tag live">EKO 測試規則服務</span>' : '<span class="tag">測試替身（只驗證畫面，不是 EKO 建議）</span>'}・資料只存在這台瀏覽器・題目為 Maggie 37（1010 H 修改版）。<br>市場事件與策略警報（背景排程）：<a href="alerts.html">查看兩家虛構測試企業</a></div>
+  <div class="box sm" style="margin:16px 0"><b>測試狀態</b>：引擎 ${LIVE ? '<span class="tag live">EKO 測試規則服務</span>' : '<span class="tag">測試替身（只驗證畫面，不是 EKO 建議）</span>'}・${esc(dataNotice)}・題目為 Maggie 37（1010 H 修改版）。<br>市場事件與策略警報（背景排程）：<a href="alerts.html">查看兩家虛構測試企業</a></div>
   <div class="nav"><button class="p" data-go="profile">開始填寫</button>${S.runs.length ? `<button data-go="report">看上次報告</button>` : ''}<button data-act="sample">帶入虛構範例（北辰電子）</button><button data-act="reset">清空重來</button></div></section>`;
 }
 function vProfile() {
@@ -93,7 +107,7 @@ function vBridge() {
   <h3 style="margin-top:16px">現在一年有多少綠電（度）</h3><div class="g2"><label class="f">自發自用<input id="w-self" inputmode="decimal" value="${esc(p.self)}"></label><label class="f">購電合約（綠電轉供）<input id="w-ppa" inputmode="decimal" value="${esc(p.ppa)}"></label><label class="f">再生能源憑證（換算成度）<input id="w-rec" inputmode="decimal" value="${esc(p.rec)}"></label>
   <label class="f">這些憑證是否來自上面的購電合約或自發電？${sel('w-from', [['same', '是，同一批綠電附帶的憑證（不重複計算）'], ['separate', '否，另外單獨購買的憑證']], p.recFrom)}</label></div><p class="sm mut">同一度綠電只能算一次：購電合約或自發電附帶的憑證不再相加。</p>` : ''}
   <p class="box sm" style="margin-top:14px">目前判斷：<b>${{ none: '沒有外部再生電力要求', missing: '資料不足', gap: '確認有缺口', enough: '既有資源足夠' }[b.state]}</b>${b.state === 'missing' ? '（還缺：' + esc(b.miss.join('、')) + '）' : ''}</p>
-  <div class="nav"><button data-go="s4">上一步</button><button class="p" data-act="gen">送出並產生報告</button></div><p id="gen-msg" role="status"></p>`;
+  ${LIVE ? `<p class="warn sm">${esc(dataNotice)}</p>` : ''}<div class="nav"><button data-go="s4">上一步</button><button class="p" data-act="gen">送出並產生報告</button></div><p id="gen-msg" role="status"></p>`;
 }
 function chart(R, prev) {
   const ks = ['NPD', 'CR', 'NMP'], col = { NPD: 'var(--npd)', CR: 'var(--cr)', NMP: 'var(--nmp)' };
@@ -136,7 +150,7 @@ function vReport() {
   <div class="nav"><button data-go="profile">修改答案</button><button data-go="home">回首頁</button></div>`;
 }
 function render() {
-  const v = S.view; $('#status').innerHTML = `EKO AI 內部測試版・引擎：${LIVE ? 'EKO 測試規則服務（' + esc(API.replace('https://', '')) + '）' : '測試替身（不是 EKO 建議）'}・資料只存在這台瀏覽器・<a href="alerts.html" style="color:#fff">市場事件與警報</a>`;
+  const v = S.view; $('#status').innerHTML = `EKO AI 內部測試版・引擎：${LIVE ? 'EKO 測試規則服務（' + esc(API.replace('https://', '')) + '）' : '測試替身（不是 EKO 建議）'}・${esc(dataNotice)}・<a href="alerts.html" style="color:#fff">市場事件與警報</a>`;
   $('#app').innerHTML = v === 'home' ? vHome() : v === 'profile' ? vProfile() : /^s[0-4]$/.test(v) ? vSec(Number(v[1])) : v === 'bridge' ? vBridge() : vReport();
 }
 function go(v) { S.view = v; save(); render(); scrollTo(0, 0); }
