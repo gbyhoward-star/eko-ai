@@ -47,7 +47,11 @@ async function feedbackReeval(id, dir, st, rf, Q, log) {
   const k = Q.event_key + '--fb-' + Q.feedback_id;
   if (st.processed[k]) { st.requests[rf] = { status: 'duplicate', at: now(), event_key: k, note: '同一筆回饋已重評過，不重複' }; return; }
   const base = path.join(dir, 'reeval-' + Q.event_key + '.json'); if (!ok(base)) { st.requests[rf] = { status: 'rejected', at: now(), event_key: k, note: '找不到事件重評的輸入（' + Q.event_key + '）' }; return; }
-  const E = rd(base), ledger = readLedger(dir), F = FB.engineFields(ledger, Q.feedback_id), fus = st.followups.filter((x) => x.event_key === Q.event_key);
+  const E = rd(base), ledger = readLedger(dir), seqOf = (x) => (ledger.find((y) => y.id === x) || {}).seq || 0, fus = st.followups.filter((x) => x.event_key === Q.event_key);
+  // 補排較晚時：較新的回饋重評已包含這一筆，不再用較舊的資料重評一次（避免蓋掉最新建議）
+  const newer = fus.find((x) => seqOf(x.feedback_id) > seqOf(Q.feedback_id));
+  if (newer) { st.processed[k] = { at: now(), request: rf, covered_by: newer.feedback_id }; delete st.pending[k]; st.requests[rf] = { status: 'duplicate', at: now(), event_key: k, note: '回饋重評 ' + newer.feedback_id + ' 已包含這一筆，不重複重評' }; log('feedback', k + '：' + st.requests[rf].note, Q.event_key); return; }
+  const F = FB.engineFields(ledger, Q.event_key, Q.feedback_id);   // 只採用這則事件的證據與成果，加上企業共用目標
   const prevFile = fus.length ? path.join(dir, fus[fus.length - 1].file) : base, prev = rd(prevFile).response;
   const it = JSON.parse(JSON.stringify(E.intake)); it.goals = it.goals || {};
   if (F['goals.lastRound']) it.goals.lastRound = F['goals.lastRound'];
@@ -55,13 +59,13 @@ async function feedbackReeval(id, dir, st, rf, Q, log) {
   const T0 = TPL.find((t) => t.id === Q.event_key.replace(/_v\d+$/, '')), sk = T0 && it.signals && it.signals[T0.eko_signal.key] ? T0.eko_signal.key : null;
   const sig0 = sk ? [].concat(it.signals[sk].criteria || []) : [];
   if (sk && F.criteria.length) it.signals[sk].criteria = sig0.concat(F.criteria.filter((c) => !sig0.includes(c)));
-  const sent = { 'goals.lastRound': it.goals.lastRound || null, 'goals.target': F['goals.target'] || null, criteria: sk ? it.signals[sk].criteria : [] };
+  const sent = { 'goals.lastRound': it.goals.lastRound || null, 'goals.target': F['goals.target'] || null, 'goals.target_id': F['goals.target_id'], 'goals.target_scope': F['goals.target_scope'], criteria: sk ? it.signals[sk].criteria : [] };
   try {
     const a = await gen(it, prev), file = 'reeval-' + k + '.json', d = K.diffOf(a.j) || {}, sm = summ(a.j);
     wr(path.join(dir, file), { case_id: id, event_key: Q.event_key, feedback_id: Q.feedback_id, prev_file: path.basename(prevFile), at: a.meta.at, meta: a.meta, engine_fields_sent: sent, intake: it, response: a.j });
     const notes = ((a.j.report || {}).sw || {}).notes || [], reasons = (d.reasons || []).map((r) => (typeof r === 'string' ? r : r.text));
     const eng = { direction: sm.direction, conclusion: d.conclusion || null, changed: typeof d.changed === 'boolean' ? d.changed : !!d.strategyChanged, reasons, notes, label: label(a.meta) };
-    const fu = { key: k, event_key: Q.event_key, feedback_id: Q.feedback_id, at: now(), file, prev_file: path.basename(prevFile), engine_fields_sent: sent, excluded: F.excluded, engine: eng, report: FB.followup(ledger.filter((x) => x.seq <= (ledger.find((y) => y.id === Q.feedback_id) || {}).seq), eng, sig0) };
+    const fu = { key: k, event_key: Q.event_key, feedback_id: Q.feedback_id, at: now(), file, prev_file: path.basename(prevFile), engine_fields_sent: sent, excluded: F.excluded, engine: eng, report: FB.followup(ledger.filter((x) => x.seq <= (ledger.find((y) => y.id === Q.feedback_id) || {}).seq), eng, sig0, Q.event_key) };
     st.followups.push(fu); st.processed[k] = { at: now(), request: rf }; delete st.pending[k];
     st.requests[rf] = { status: 'done', at: now(), event_key: k, note: '回饋重評完成：' + (eng.conclusion || eng.direction) };
     log('feedback', k + '：以回饋重評（送入 ' + JSON.stringify(sent) + '）→ ' + (eng.conclusion || eng.direction), Q.event_key);

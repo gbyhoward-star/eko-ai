@@ -12,7 +12,7 @@
 | `.github/workflows/eko-alerts.yml` | 每小時與每次推送：處理事件並部署 Pages（權限：contents read、pages write、id-token write） |
 | `data/test-firms.json` | 兩家虛構測試企業（北辰、康和）送往 `/v1/generate` 的固定輸入；排程不下載、不執行任何外部程式碼 |
 | `scripts/fetch-state.sh` | 取回上一輪已發布的狀態；只有 404（首次）才從空狀態開始，其他失敗一律停止、不部署 |
-| `tests/` | 模擬引擎；`a-flow.py`（A：三次報告）；`retry-test.py`（503 → 恢復 → 成功 → 重送）、`failure-test.py`（狀態或來源讀取失敗不清空、不重發） |
+| `tests/` | 模擬引擎；`a-flow.py`（A：三次報告）；以下三支要先啟動 `PORT=9933 node tests/mock-engine.mjs` 再執行，否則會失敗：`retry-test.py`（503 → 恢復 → 成功 → 重送）、`failure-test.py`（狀態或來源讀取失敗不清空、不重發）、`criteria-test.py`（判準代碼錯誤停止重試） |
 
 - Pages 只發布 `index.html`、`eko-events.json`、`data/eko-notices.json`。
 - 只支援兩家虛構測試企業；事件只能人工提交。問卷與報告前端待公開授權與引擎介面確認後再加入。
@@ -45,13 +45,15 @@
 
 - `POST /api/cases/:id/feedback`：回饋追加到同一個案（`cases/<id>/feedback/<回饋編號>.json`）。種類：`target`（事先設定的目標）、`action`（實際行動）、`constraint`（資金缺口、碳費等限制，另外記錄）、`evidence`（結構性判準證據）、`outcome`（創新成果）。
   - 每筆都綁定事件版本與當時的建議版本：事件重評，或上一次回饋重評。事件還沒重評前送回饋，回 409。
-  - 同一編號重送不重複入帳；同一編號但內容不同，回 409，更正要用新編號。成果找不到事先設定的目標，也回 409。
+  - 同一編號重送不重複入帳；若上次已入帳但排入重評失敗（回 502、`stored: true`），重送會補排一次，之後再重送不再排；同一編號但內容不同，回 409，更正要用新編號。成果找不到事先設定的目標，也回 409。
+- 同一企業有多則事件時，每則事件的重評只採用綁定該事件的證據、成果與限制。目標以 `scope` 區分：`event`（預設，只用於該事件）或 `enterprise`（企業共用目標，可跨事件對照）；共用目標在送入欄位、回訪報告都標示「企業共用目標」。事件自己有目標時，`goals.target` 送自己的目標。
+- 規則層用到的「達目標 50%」是**試辦假設**（`feedback-core.js` 的 `PILOT`，`status: pilot_assumption`），尚未驗證，驗證後才定為通用門檻。
 - `goals.lastRound` 只在以下條件全部成立時判定 `met`／`not_met`，否則保留待確認：
   - 觀察已完成、資料完整；
   - 和事先設定的目標是同一指標、同一口徑；
   - 目標在觀察期結束前設定。
 - 判準證據要先通過核對才會送引擎：`multi` 要不同客戶、同類變化、書面 A 級、都適用；`persist` 要連續兩期以上。
 - 只有「可判定 lastRound 的成果」或「核對通過的判準證據」會排入回饋重評。背景程序用同一份答案和事件訊號重評，prev 是上一版建議；只送 `goals.lastRound`、`goals.target`（企業設定的目標文字）和核對通過的判準。完整結果只留在個案紀錄。
-- `GET /api/cases/:id/feedback`：回傳回饋紀錄、送入引擎的欄位、每次回饋重評。每次重評附回訪報告，分開寫引擎結論和規則層的行動調整（繼續／改試辦條件／擴大投入／換方案），並列出由引擎採用、只由規則層引用的項目。
+- `GET /api/cases/:id/feedback`：回傳回饋紀錄、依事件分開的送入欄位（`engine_fields_by_event`）、每次回饋重評。每次重評附回訪報告，分開寫引擎結論和規則層的行動調整（繼續／改試辦條件／擴大投入／換方案），並列出由引擎採用、只由規則層引用的項目。
 - 原報告都能回看：`/baseline/1`、`/reeval/<事件>`、`/reeval/<事件>--fb-<回饋編號>`。
-- 共用規則在 `feedback-core.js`。測試：`tests/feedback-core-test.cjs`（23 項）、`tests/feedback-flow.py`（30 項；`ENGINE=real` 時改用 EKO 測試引擎）。
+- 共用規則在 `feedback-core.js`。測試：`tests/feedback-core-test.cjs`（28 項）、`tests/feedback-flow.py`（`ENGINE=real` 時改用 EKO 測試引擎）、`tests/feedback-accept.py`（25 項：兩則事件分開採用、排程失敗後補排一次）。

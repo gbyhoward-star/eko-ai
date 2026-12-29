@@ -1,9 +1,9 @@
 引擎：模擬引擎（不是 EKO 規則）
-  通過 建立個案（北辰答案）：EKO-C-20261229-2243-A01D
-== 背景程序（基準）：EKO-C-20261229-2243-A01D ｜答案版本 1 ｜基準 r1:ok ｜事件 — ｜通知 0｜個案 1 ；有更新 1
+  通過 建立個案（北辰答案）：EKO-C-20261229-2259-02A4
+== 背景程序（基準）：EKO-C-20261229-2259-02A4 ｜答案版本 1 ｜基準 r1:ok ｜事件 — ｜通知 0｜個案 1 ；有更新 1
   通過 事件還沒重評前送回饋 → 409（無法綁定建議版本）：這個個案還沒有事件 EVT-CASE-SUB_v1 的重評建議，回饋無法綁定建議版本
   通過 送入受控事件 EVT-CASE-SUB v1
-== 背景程序（事件重評）：EKO-C-20261229-2243-A01D ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done ｜通知 1｜個案 1 ；有更新 1
+== 背景程序（事件重評）：EKO-C-20261229-2259-02A4 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done ｜通知 1｜個案 1 ；有更新 1
   通過 事件重評完成，有原建議可綁定：強化「成本重組」（還有條件沒確認）
   通過 8 筆回饋都追加到同一個案（201）：{'TG-BC-1': 201, 'FB-BC-1': 201, 'CS-BC-1': 201, 'EV-BC-1': 201, 'EV-BC-2': 201, 'FB-BC-2': 201, 'OC-BC-0': 201, 'OC-BC-1': 201}
   通過 每筆綁定事件與建議版本（事件重評、原基準）
@@ -15,15 +15,15 @@
   通過 同一編號不同內容 → 409（更正要用新編號）
   通過 成果找不到事先設定的目標 → 409
   通過 紀錄只有 8 筆、回饋重評請求只有 2 筆：(8, 2)
-== 背景程序（回饋重評）：EKO-C-20261229-2243-A01D ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SUB_v1--fb-EV-BC-1:done,EVT-CASE-SUB_v1--fb-OC-BC-1:done ｜通知 1｜個案 1 ；有更新 1
+== 背景程序（回饋重評）：EKO-C-20261229-2259-02A4 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SUB_v1--fb-EV-BC-1:done,EVT-CASE-SUB_v1--fb-OC-BC-1:done ｜通知 1｜個案 1 ；有更新 1
   通過 兩筆回饋重評完成（EV-BC-1、OC-BC-1）：['EV-BC-1', 'OC-BC-1']
-  通過 EV-BC-1 重評只送到當時為止的欄位：criteria=[multi]、goals.target、沒有 lastRound：{'goals.lastRound': None, 'goals.target': '兩年內新產品營收占比達到 20%；訂閱試辦轉換率 30%', 'criteria': ['multi']}
-  通過 OC-BC-1 重評送 goals.lastRound=not_met、goals.target（企業目標）、criteria=[multi]：{'goals.lastRound': 'not_met', 'goals.target': '兩年內新產品營收占比達到 20%；訂閱試辦轉換率 30%', 'criteria': ['multi']}
+  通過 EV-BC-1 重評只送到當時為止的欄位：criteria=[multi]、goals.target、沒有 lastRound：{'goals.lastRound': None, 'goals.target': '兩年內新產品營收占比達到 20%；訂閱試辦轉換率 30%', 'goals.target_id': 'TG-BC-1', 'goals.target_scope': 'event', 'criteria': ['multi']}
+  通過 OC-BC-1 重評送 goals.lastRound=not_met、goals.target（企業目標）、criteria=[multi]：{'goals.lastRound': 'not_met', 'goals.target': '兩年內新產品營收占比達到 20%；訂閱試辦轉換率 30%', 'goals.target_id': 'TG-BC-1', 'goals.target_scope': 'event', 'criteria': ['multi']}
   通過 OC-BC-1 的 prev 是上一版建議（EV-BC-1 的回饋重評）：reeval-EVT-CASE-SUB_v1--fb-EV-BC-1.json
   通過 引擎實際收到的輸入：lastRound=not_met、目標文字、判準 [multi]；沒有 feedback／outcomes 欄位：{'n': 5, 'firm': '北辰電子（虛構，回饋驗收）', 'signals': ['revenue'], 'prev': True, 'lastRound': 'not_met', 'target': '兩年內新產品營收占比達到 20%；訂閱試辦轉換率 30%', 'criteria': [['multi']], 'keys': ['profile', 'facts', 'answers', 'goals', 'signals', 'cra', 'feas', 'sustain', 'm1'], 'status': 200}
   通過 回訪報告：引擎結論與規則層行動分開；方向維持時說明為何調整報價或分期
   通過 下一輪要看：同口徑轉換率與 persist／另一項判準
-== 背景程序（再跑一次）：EKO-C-20261229-2243-A01D ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SUB_v1--fb-EV-BC-1:done,EVT-CASE-SUB_v1--fb-OC-BC-1:done ｜通知 1｜個案 1 ；有更新 0
+== 背景程序（再跑一次）：EKO-C-20261229-2259-02A4 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SUB_v1--fb-EV-BC-1:done,EVT-CASE-SUB_v1--fb-OC-BC-1:done ｜通知 1｜個案 1 ；有更新 0
   通過 再跑一次不重複呼叫引擎、不重複重評
   通過 重新登入（新的工作階段）
   通過 回訪看得到原建議：基準報告與事件重評報告都能回看：('強化「成本重組」', '強化「成本重組」（還有條件沒確認）')
@@ -38,7 +38,7 @@
 實際成果：OC-BC-1 訂閱試辦轉換率 18%（目標 30%）→ lastRound=not_met
 引擎（回饋重評）：方向 強化「成本重組」（還有條件沒確認）｜結論 模擬：維持原策略｜changed False
 引擎理由：模擬：新增市場訊號 revenue（判準 1 項）；模擬：創新目標或競爭優勢來源改變（lastRound=not_met）｜引擎加註：模擬：上一輪創新沒有達到預期成果，啟動商業模式檢視
-規則層：改試辦條件 → 調整報價或分期條件，再試一期｜理由：依 OC-BC-1：訂閱試辦轉換率 實際 18%（目標 30%），未達目標但進度 60%（≥50%）；並依 CS-BC-1：改訂閱後 12 個月營運資金需求 增加約 800 萬元，先降低前期資金壓力
+規則層：改試辦條件 → 調整報價或分期條件，再試一期｜理由：依 OC-BC-1：訂閱試辦轉換率 實際 18%（目標 30%），未達目標但進度 60%（≥50%，試辦假設）；並依 CS-BC-1：改訂閱後 12 個月營運資金需求 增加約 800 萬元，先降低前期資金壓力
 下一輪要看：下一期 訂閱試辦轉換率 是否達到 30%（同一口徑：報價品項中改簽月費的品項比例（CRM 簽約紀錄））；結構性判準目前 1 項（multi），引擎需 ≥2 項才把訊號列為正式情境；有證據支持 persist（持續超過一期） 時再送引擎重評
 引擎採用：goals.target（TG-BC-1）、criteria=multi（EV-BC-1）、goals.lastRound=not_met（OC-BC-1）
 只由規則層引用：FB-BC-1：實際行動只留在個案紀錄，由規則層引用（引擎不讀這類欄位）、CS-BC-1：資金限制另外記錄，不送入引擎、EV-BC-2：判準 persist 未通過核對：至少連續兩期的觀察、FB-BC-2：實際行動只留在個案紀錄，由規則層引用（引擎不讀這類欄位）、OC-BC-0：lastRound 試辦還在進行，保留待確認

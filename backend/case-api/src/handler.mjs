@@ -74,6 +74,19 @@ async function ledgerOf(R, id) {   // 同一個案的回饋紀錄，依入帳順
   return L.sort((a, b) => (a.seq - b.seq) || String(a.recorded_at).localeCompare(String(b.recorded_at)));
 }
 
+const fieldsByEvent = (ledger, state) => Object.fromEntries([...new Set((state.reevals || []).map((x) => (x.event && x.event.key ? x.event.key : x.event)).concat(ledger.map((x) => x.event_key)))].map((k) => [k, FB.engineFields(ledger, k)]));
+// 回饋入帳後的重評排程：可判定 lastRound 的成果、或核對通過的判準證據才排。檔名由入帳時間與回饋編號決定，同一筆只會有一個請求；
+// 已有請求（不論處理狀態）就不再排，所以重送可以補排遺漏的一次，但不會重複重評。
+async function enqueueFeedback(R, id, rec, ledger) {
+  const ef = FB.engineFields(ledger, rec.event_key, rec.id), use = ef.used.find((u) => u.id === rec.id) || null, excluded = ef.excluded.find((x) => x.id === rec.id) || null;
+  if (!use || !['outcome', 'evidence'].includes(rec.kind)) return { use, excluded, needed: false, created: false };
+  const same = (n) => n.replace(/^\d+-FB-/, '') === rec.id + '.json' && /^\d+-FB-/.test(n);
+  if ((await R.list('cases/' + id + '/requests')).some((f) => same(f.name))) return { use, excluded, needed: true, created: false };
+  try { await R.create('cases/' + id + '/requests/' + Date.parse(rec.recorded_at) + '-FB-' + rec.id + '.json', { case_id: id, type: 'feedback', feedback_id: rec.id, event_key: rec.event_key, submitted_at: rec.recorded_at, queued_at: new Date().toISOString(), by: rec.by }, id + '：回饋 ' + rec.id + ' 排入重評'); }
+  catch (e) { if (e.code === 409) return { use, excluded, needed: true, created: false }; throw Object.assign(new Error('回饋 ' + rec.id + ' 已入帳，但排入重評失敗；請重送同一筆（不會重複入帳）'), { queue: true }); }
+  return { use, excluded, needed: true, created: true };
+}
+
 export async function handle(req, env) {
   const u = new URL(req.url), h = cors(env, req), R = repo(env);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
@@ -143,11 +156,11 @@ export async function handle(req, env) {
       const [state, ans, rqs] = await Promise.all([R.read('cases/' + id + '/state.json'), R.list('cases/' + id + '/answers'), R.list('cases/' + id + '/requests')]);
       const revs = revsOf(ans), last = revs.length ? await R.read('cases/' + id + '/answers/r' + revs[revs.length - 1] + '.json') : null;
       const ledger = await ledgerOf(R, id);
-      return J(h, { id, owner: own.owner, state: state || {}, revs, last, reqFiles: rqs.map((f) => f.name).filter((n) => n.endsWith('.json')).sort(), feedback: ledger, engine_fields: FB.engineFields(ledger), at: new Date().toISOString() });
+      return J(h, { id, owner: own.owner, state: state || {}, revs, last, reqFiles: rqs.map((f) => f.name).filter((n) => n.endsWith('.json')).sort(), feedback: ledger, engine_fields_by_event: fieldsByEvent(ledger, state || {}), at: new Date().toISOString() });
     }
     if (m[2] === '/feedback' && req.method === 'GET') {
       const [state, ledger] = await Promise.all([R.read('cases/' + id + '/state.json'), ledgerOf(R, id)]), fu = ((state || {}).followups || []);
-      return J(h, { id, feedback: ledger, engine_fields: FB.engineFields(ledger), followups: fu, latest: fu.length ? fu[fu.length - 1] : null });
+      return J(h, { id, feedback: ledger, engine_fields_by_event: fieldsByEvent(ledger, state || {}), followups: fu, latest: fu.length ? fu[fu.length - 1] : null });
     }
     if (m[2] === '/feedback' && req.method === 'POST') {
       // 回饋追加到同一個案：綁定事件版本與當時的建議版本；同一編號重送不重複入帳；只有成果（可判定 lastRound）或核對通過的判準證據才排入重評
@@ -155,18 +168,18 @@ export async function handle(req, env) {
       const state = (await R.read('cases/' + id + '/state.json')) || {}, rv = (state.reevals || []).find((x) => (x.event && x.event.key ? x.event.key : x.event) === d.event_key);
       if (!rv || !(state.processed || {})[d.event_key]) return J(h, { error: '這個個案還沒有事件 ' + d.event_key + ' 的重評建議，回饋無法綁定建議版本' }, 409);
       const ledger = await ledgerOf(R, id), fu = (state.followups || []).filter((x) => x.event_key === d.event_key), lastFu = fu.length ? fu[fu.length - 1] : null;
-      if (d.kind === 'outcome' && !ledger.some((x) => x.kind === 'target' && x.id === d.target_id)) return J(h, { error: '成果要對照事先設定的目標：找不到目標 ' + d.target_id + '，請先登記目標' }, 409);
+      if (d.kind === 'outcome' && !FB.forEvent(ledger, d.event_key).some((x) => x.kind === 'target' && x.id === d.target_id)) return J(h, { error: '成果要對照這則事件的目標或企業共用目標：找不到目標 ' + d.target_id + '，請先登記目標' }, 409);
       const sha = await sha256u(JSON.stringify(d)), f = 'cases/' + id + '/feedback/' + d.id + '.json';
       const prior = await R.read(f);
-      if (prior) return prior.content_sha === sha ? J(h, { id: d.id, existing: true, note: '同一筆回饋已入帳，不重複', engine_fields: FB.engineFields(ledger) }) : J(h, { error: '回饋編號 ' + d.id + ' 已有不同內容；更正請用新的編號' }, 409);
+      if (prior && prior.content_sha !== sha) return J(h, { error: '回饋編號 ' + d.id + ' 已有不同內容；更正請用新的編號' }, 409);
+      if (prior) { const q = await enqueueFeedback(R, id, prior, ledger); return J(h, { id: d.id, existing: true, requeued: q.created, queued_reeval: q.needed, note: q.created ? '同一筆回饋已入帳；上次沒有排入重評，已補排一次' : '同一筆回饋已入帳，不重複' }); }
       const rec = Object.assign(d, { seq: ledger.length + 1, content_sha: sha, recorded_at: new Date().toISOString(), by: me,
         recommendation_ref: { event_key: d.event_key, baseline_rev: rv.baseline_ref && rv.baseline_ref.rev, baseline_response_sha256: rv.baseline_ref && rv.baseline_ref.response_sha256, reeval_file: 'reeval-' + d.event_key + '.json', direction: rv.after_detail ? rv.after_detail.direction : rv.before_detail && rv.before_detail.direction,
           version: lastFu ? lastFu.key : d.event_key, version_label: lastFu ? '回饋重評 ' + lastFu.feedback_id : '事件重評' } });
       if (d.kind === 'evidence') rec.gate = FB.gate(d);
       try { await R.create(f, rec, id + '：回饋 ' + d.id + '（' + d.kind + '）'); } catch (e) { if (e.code === 409) return J(h, { id: d.id, existing: true, note: '同一筆回饋已入帳，不重複' }); throw e; }
-      const L2 = ledger.concat([rec]), ef = FB.engineFields(L2, rec.id), use = ef.used.find((u) => u.id === rec.id), queue = !!use && (d.kind === 'outcome' || d.kind === 'evidence');
-      if (queue) await R.create('cases/' + id + '/requests/' + Date.now() + '-FB-' + d.id + '.json', { case_id: id, type: 'feedback', feedback_id: d.id, event_key: d.event_key, submitted_at: rec.recorded_at, by: me }, id + '：回饋 ' + d.id + ' 排入重評');
-      return J(h, { id: d.id, seq: rec.seq, recommendation_ref: rec.recommendation_ref, gate: rec.gate || null, engine_use: use || null, excluded: ef.excluded.find((x) => x.id === rec.id) || null, queued_reeval: queue }, 201);
+      const q = await enqueueFeedback(R, id, rec, ledger.concat([rec]));
+      return J(h, { id: d.id, seq: rec.seq, recommendation_ref: rec.recommendation_ref, gate: rec.gate || null, engine_use: q.use, excluded: q.excluded, queued_reeval: q.needed }, 201);
     }
     if (m[4] && req.method === 'GET') { const b = await R.read('cases/' + id + '/reeval-' + m[4] + '.json'); return b ? J(h, b) : J(h, { error: '重評結果尚未產生' }, 404); }
     if (m[3] && req.method === 'GET') { const b = await R.read('cases/' + id + '/baseline-r' + Number(m[3]) + '.json'); return b ? J(h, b) : J(h, { error: '基準尚未產生' }, 404); }
@@ -189,5 +202,6 @@ export async function handle(req, env) {
       return J(h, { file: f, answers_rev: rev, latest, stale: rev !== latest }, 201);
     }
     return J(h, { error: 'not found' }, 404);
-  } catch (e) { return J(h, { error: '後端錯誤：' + e.message }, 502); }
+  } catch (e) { if (e.queue) return J(h, { error: e.message, stored: true, queued_reeval: false }, 502);
+    return J(h, { error: '後端錯誤：' + e.message }, 502); }
 }

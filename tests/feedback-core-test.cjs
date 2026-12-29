@@ -35,19 +35,28 @@ chk('multi：不同客戶、同類變化、書面 A 級、都適用 → 通過',
 chk('multi：同一客戶兩份 → 不通過', !FB.gate(Object.assign({}, evM, { notices: [N('CUST-A'), N('CUST-A')] })).confirmed);
 chk('persist：只有一期觀察 → 不通過', !FB.gate(evP).confirmed);
 const L = [tBC, act, fund, evM, evP, out({ id: 'OC-BC-1' })].map((x, i) => Object.assign(x, { seq: i + 1 }));
-const F = FB.engineFields(L);
+const F = FB.engineFields(L, ev);
 chk('送入引擎：goals.lastRound=not_met、goals.target=企業目標文字、criteria=[multi]', F['goals.lastRound'] === 'not_met' && F['goals.target'] === tBC.text && JSON.stringify(F.criteria) === '["multi"]');
 chk('資金缺口另外記錄、不送引擎；行動只由規則層引用；persist 未通過不送', F.excluded.some((x) => x.id === 'CS-BC-1' && x.why.includes('資金限制')) && F.excluded.some((x) => x.id === 'FB-BC-1' && x.why.includes('規則層')) && F.excluded.some((x) => x.id === 'EV-BC-2'));
-const FH = FB.engineFields([tHR, fee, oHR].map((x, i) => Object.assign(x, { seq: i + 1 })));
+const evHR = 'cca:1159110565_v1', FH = FB.engineFields([tHR, fee, oHR].map((x, i) => Object.assign(x, { seq: i + 1 })), evHR);
 chk('恆熔：lastRound=met；碳費節省／繳納另外記錄、不送引擎', FH['goals.lastRound'] === 'met' && FH.excluded.some((x) => x.id === 'CS-HR-1' && x.why.includes('碳費')));
-chk('進行中的成果不產生 lastRound', FB.engineFields([tBC, out({ id: 'OC-BC-0', status: 'ongoing', actual: 10 })].map((x, i) => Object.assign(x, { seq: i + 1 })))['goals.lastRound'] === null);
+chk('進行中的成果不產生 lastRound', FB.engineFields([tBC, out({ id: 'OC-BC-0', status: 'ongoing', actual: 10 })].map((x, i) => Object.assign(x, { seq: i + 1 })), ev)['goals.lastRound'] === null);
 
 console.log('== 回訪報告：引擎結論與規則層行動分開');
-const R = FB.followup(L, { direction: '情境測試／補充資料', conclusion: '重新比較後，維持原策略', changed: false, reasons: [] }, []);
+const R = FB.followup(L, { direction: '情境測試／補充資料', conclusion: '重新比較後，維持原策略', changed: false, reasons: [] }, [], ev);
 chk('方向維持時，說明為什麼規則層建議調整報價或分期', R.rule.decision === '改試辦條件' && R.rule.adjustment.includes('報價或分期') && R.explain.includes('方向維持') && R.rule.why.includes('CS-BC-1') && R.rule.why.includes('OC-BC-1'));
 chk('下一輪要看：同口徑轉換率，以及 persist 或另一項判準', R.rule.next_watch.some((x) => x.includes('30%')) && R.rule.next_watch.some((x) => x.includes('persist')));
 chk('標出哪些由引擎採用、哪些只由規則層引用', R.by_layer.engine.some((x) => x.startsWith('goals.lastRound=not_met')) && R.by_layer.rule_only.some((x) => x.startsWith('CS-BC-1')));
-const RH = FB.followup([tHR, fee, oHR], null, []);
+const RH = FB.followup([tHR, fee, oHR], null, [], evHR);
 chk('恆熔達標 → 擴大投入', RH.rule.decision === '擴大投入');
+
+chk('「達目標 50%」標為試辦假設（未驗證），寫進理由', R.rule.assumptions.length === 1 && R.rule.assumptions[0].status === 'pilot_assumption' && R.rule.assumptions[0].value === 0.5 && R.rule.why.includes('試辦假設'));
+chk('達標時沒有用到 50% 分界，不附試辦假設', RH.rule.assumptions.length === 0);
+chk('回訪報告列出再評估條件', R.rule.reeval_when.length === 3 && R.rule.reeval_when[0].includes('訂閱試辦轉換率'));
+
+console.log('== 多則事件');
+const mix = L.concat([Object.assign({}, tHR, { scope: 'enterprise', seq: 7 })]), F2 = FB.engineFields(mix, 'EVT-OTHER_v1');
+chk('另一則事件只看得到企業共用目標，並標示 shared／enterprise', F2['goals.lastRound'] === null && !F2.criteria.length && F2.used.length === 1 && F2.used[0].shared === true && F2['goals.target_scope'] === 'enterprise' && !F2.excluded.length);
+chk('事件自己有目標時，目標文字用自己的，共用目標只用來對照', FB.engineFields(mix, ev)['goals.target'] === tBC.text && FB.engineFields(mix, ev)['goals.target_scope'] === 'event');
 
 console.log(`\n${n} 項，失敗 ${fail}｜結果：${fail ? '有失敗' : '全部通過'}`); process.exit(fail ? 1 : 0);

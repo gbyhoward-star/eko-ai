@@ -4,7 +4,10 @@
 //   goals.target    ← 企業設定的目標文字（完整結果只留在個案紀錄）
 //   signals[事件].criteria ← 通過核對的結構性判準證據（multi、persist…）
 // 資金缺口、碳費節省等限制與財務影響另外記錄，不送入引擎。
+// 同一企業有多則事件時：每則事件只採用綁定該事件的證據、成果與限制；只有 scope=enterprise 的目標（企業共用目標）可跨事件使用，並一律標示。
 var EKO_FB = (function () {
+  // 規則層門檻：試辦假設，尚未驗證；驗證後才改為通用門檻（status 改 validated）
+  var PILOT = { id: 'progress_threshold', value: 0.5, status: 'pilot_assumption', label: '試辦假設', text: '「達目標 50%」這個分界是試辦假設，尚未驗證；驗證後才會定為通用門檻' };
   var KINDS = ['target', 'action', 'constraint', 'evidence', 'outcome'];
   var CRITERIA_OK = ['multi', 'persist', 'competitor', 'standard'];
   var DATE = /^\d{4}-\d{2}-\d{2}$/, ID = /^[A-Z]{2,4}-[A-Za-z0-9-]{2,40}$/, MID = /^[a-z0-9_]{2,40}$/;
@@ -19,7 +22,8 @@ var EKO_FB = (function () {
     if (!d.event_key) e.push('event_key'); if (!d.source) e.push('source（來源）');
     if (k === 'target') {
       d.metric_id = s(b.metric_id, 40); d.metric = s(b.metric, 120); d.unit = s(b.unit, 20); d.basis = s(b.basis, 160); d.baseline = num(b.baseline); d.target = num(b.target);
-      d.better = b.better; d.due = b.due; d.set_at = b.set_at; d.text = s(b.text, 200);
+      d.better = b.better; d.due = b.due; d.set_at = b.set_at; d.text = s(b.text, 200); d.scope = b.scope == null ? 'event' : b.scope;   // event＝只用於這則事件；enterprise＝企業共用
+      if (['event', 'enterprise'].indexOf(d.scope) < 0) e.push('scope（event／enterprise）');
       if (!MID.test(d.metric_id)) e.push('metric_id'); if (!d.metric) e.push('metric'); if (!d.basis) e.push('basis（口徑）');
       if (d.baseline == null || d.target == null) e.push('baseline／target（數字）'); if (['higher', 'lower'].indexOf(d.better) < 0) e.push('better（higher／lower）');
       if (!DATE.test(d.due || '')) e.push('due'); if (!DATE.test(d.set_at || '')) e.push('set_at'); if (!d.text) e.push('text（企業設定的目標文字）');
@@ -61,18 +65,26 @@ var EKO_FB = (function () {
   }
   function verdict(out, tgt) {
     var lr = lastRound(out, tgt); if (!lr.value) return { v: '待確認', why: lr.why };
-    var span = tgt.target - tgt.baseline, p = span ? (out.actual - tgt.baseline) / span : 0, pct = Math.round(p * 100);
+    var span = tgt.target - tgt.baseline, p = span ? (out.actual - tgt.baseline) / span : 0, pct = Math.round(p * 100), th = Math.round(PILOT.value * 100);
     if (lr.value === 'met') return { v: '擴大投入', why: '達成目標（進度 ' + pct + '%）', progress: p };
-    if (p >= 0.5) return { v: '改試辦條件', why: '未達目標但進度 ' + pct + '%（≥50%）', progress: p };
-    return { v: '換方案', why: '進度 ' + pct + '%（<50%）', progress: p };
+    if (p >= PILOT.value) return { v: '改試辦條件', why: '未達目標但進度 ' + pct + '%（≥' + th + '%，試辦假設）', progress: p, assumption: PILOT };
+    return { v: '換方案', why: '進度 ' + pct + '%（<' + th + '%，試辦假設）', progress: p, assumption: PILOT };
   }
 
-  // 依紀錄順序算出重評可用的引擎欄位（upTo：只算到這一筆為止）
-  function engineFields(ledger, upTo) {
+  // 這則事件可用的紀錄：綁定這則事件的紀錄＋企業共用目標
+  var shared = function (x) { return x.kind === 'target' && x.scope === 'enterprise'; };
+  function forEvent(ledger, ev) { return ledger.filter(function (x) { return x.event_key === ev || shared(x); }); }
+  // 依紀錄順序算出某則事件重評可用的引擎欄位（ev：事件版本，必填；upTo：只算到這一筆為止）
+  // goals.target：有這則事件自己的目標就用自己的，沒有才用企業共用目標
+  function engineFields(ledger, ev, upTo) {
+    if (!ev) throw new Error('engineFields 需要事件版本');
     var L = [], i; for (i = 0; i < ledger.length; i++) { L.push(ledger[i]); if (upTo && ledger[i].id === upTo) break; }
-    var T = {}, out = { 'goals.lastRound': null, 'goals.target': null, criteria: [], used: [], excluded: [] };
+    L = forEvent(L, ev);
+    var T = {}, tg = null, out = { event_key: ev, 'goals.lastRound': null, 'goals.target': null, 'goals.target_id': null, 'goals.target_scope': null, criteria: [], used: [], excluded: [] };
+    L.forEach(function (x) { if (x.kind === 'target' && (!tg || !shared(x) || shared(tg))) tg = x; });
+    if (tg) { out['goals.target'] = tg.text; out['goals.target_id'] = tg.id; out['goals.target_scope'] = shared(tg) ? 'enterprise' : 'event'; }
     L.forEach(function (x) {
-      if (x.kind === 'target') { T[x.id] = x; out['goals.target'] = x.text; out.used.push({ id: x.id, field: 'goals.target' }); }
+      if (x.kind === 'target') { T[x.id] = x; if (x === tg) out.used.push({ id: x.id, field: 'goals.target', scope: shared(x) ? 'enterprise' : 'event', shared: shared(x) }); else out.excluded.push({ id: x.id, shared: shared(x), why: (shared(x) ? '企業共用目標；' : '') + '只用來對照成果，目標文字以 ' + tg.id + ' 送出' }); }
       else if (x.kind === 'outcome') { var lr = lastRound(x, T[x.target_id]); if (lr.value) { out['goals.lastRound'] = lr.value; out.used.push({ id: x.id, field: 'goals.lastRound', value: lr.value, why: lr.why }); } else out.excluded.push({ id: x.id, why: 'lastRound ' + lr.why }); }
       else if (x.kind === 'evidence') { var g = gate(x); if (g.confirmed) { if (out.criteria.indexOf(g.code) < 0) out.criteria.push(g.code); out.used.push({ id: x.id, field: 'criteria', value: g.code }); } else out.excluded.push({ id: x.id, why: '判準 ' + g.code + ' 未通過核對：' + g.checks.filter(function (c) { return !c.ok; }).map(function (c) { return c.text; }).join('、') }); }
       else if (x.kind === 'constraint') out.excluded.push({ id: x.id, why: (x.category === 'funding' ? '資金限制' : x.category === 'carbon_fee' ? '碳費財務影響' : '限制條件') + '另外記錄，不送入引擎' });
@@ -82,24 +94,29 @@ var EKO_FB = (function () {
   }
 
   // 回訪報告：引擎結論與規則層行動調整分開寫
-  function followup(ledger, eng, sigCriteria) {
+  function followup(all, eng, sigCriteria, ev) {
+    var ledger = forEvent(all, ev);
     var T = {}, last = null, cons = [], acts = [];
     ledger.forEach(function (x) { if (x.kind === 'target') T[x.id] = x; if (x.kind === 'outcome') last = x; if (x.kind === 'constraint') cons.push(x); if (x.kind === 'action') acts.push(x); });
-    var F = engineFields(ledger), crit = (sigCriteria || []).concat(F.criteria).filter(function (c, i, a) { return a.indexOf(c) === i; });
+    var F = engineFields(ledger, ev), crit = (sigCriteria || []).concat(F.criteria).filter(function (c, i, a) { return a.indexOf(c) === i; });
     var vd = last ? verdict(last, T[last.target_id]) : { v: '待回填', why: '尚未回填創新成果' }, tg = last ? T[last.target_id] : null, fund = cons.filter(function (c) { return c.category === 'funding'; })[0];
     var adj = vd.v === '改試辦條件' ? (fund ? '調整報價或分期條件，再試一期' : '調整試辦條件，再試一期') : vd.v === '擴大投入' ? '擴大試辦範圍' : vd.v === '換方案' ? '停止這個試辦，改試排序下一個方案' : '繼續觀察，等成果回填';
     var why = last ? '依 ' + last.id + '：' + (tg ? tg.metric + ' 實際 ' + last.actual + tg.unit + '（目標 ' + tg.target + tg.unit + '）' : '') + '，' + vd.why + (fund && vd.v === '改試辦條件' ? '；並依 ' + fund.id + '：' + fund.metric + ' ' + fund.value + '，先降低前期資金壓力' : '') : vd.why;
     var watch = [];
     if (tg) watch.push('下一期 ' + tg.metric + ' 是否達到 ' + tg.target + tg.unit + '（同一口徑：' + tg.basis + '）');
     if (crit.length < 2) watch.push('結構性判準目前 ' + crit.length + ' 項' + (crit.length ? '（' + crit.join('、') + '）' : '') + '，引擎需 ≥2 項才把訊號列為正式情境；有證據支持 ' + (crit.indexOf('persist') < 0 ? 'persist（持續超過一期）' : '另一項適用判準') + ' 時再送引擎重評');
+    var when = [];   // 再評估條件：哪些情況會再送引擎重評
+    if (tg) when.push('下一期「' + tg.metric + '」完成觀察並回填（同一口徑、資料完整）'); else when.push('先設定目標，再回填已完成觀察的成果');
+    if (crit.length < 2) when.push('結構性判準的證據通過核對（目前 ' + crit.length + ' 項）');
+    when.push('這則事件出現新版本，或有新的適用市場事件');
     var dirKept = eng && eng.changed === false;
     return {
       engine: eng ? { by: 'engine', direction: eng.direction, conclusion: eng.conclusion, changed: eng.changed, reasons: eng.reasons || [], notes: eng.notes || [] } : null,
-      rule: { by: 'rule', decision: vd.v, adjustment: adj, why: why, next_watch: watch, cited: acts.concat(cons).concat(last ? [last] : []).map(function (x) { return x.id; }) },
+      rule: { by: 'rule', decision: vd.v, adjustment: adj, why: why, next_watch: watch, reeval_when: when, assumptions: vd.assumption ? [vd.assumption] : [], cited: acts.concat(cons).concat(last ? [last] : []).map(function (x) { return x.id; }) },
       explain: (dirKept ? '引擎重評後方向維持（' + (eng.conclusion || eng.direction) + '）。' : eng ? '引擎重評結論：' + (eng.conclusion || eng.direction) + '。' : '引擎尚未重評。') + '規則層建議「' + adj + '」，理由：' + why + '。下一輪要看：' + watch.join('；') + '。',
-      by_layer: { engine: F.used.map(function (u) { return u.field + (u.value ? '=' + u.value : '') + '（' + u.id + '）'; }), rule_only: F.excluded.map(function (x) { return x.id + '：' + x.why; }) }
+      by_layer: { engine: F.used.map(function (u) { return u.field + (u.value ? '=' + u.value : '') + '（' + u.id + (u.shared ? '，企業共用目標' : '') + '）'; }), rule_only: F.excluded.map(function (x) { return x.id + '：' + x.why; }) }
     };
   }
-  return { KINDS: KINDS, CRITERIA_OK: CRITERIA_OK, clean: clean, gate: gate, lastRound: lastRound, verdict: verdict, engineFields: engineFields, followup: followup };
+  return { PILOT: PILOT, forEvent: forEvent, KINDS: KINDS, CRITERIA_OK: CRITERIA_OK, clean: clean, gate: gate, lastRound: lastRound, verdict: verdict, engineFields: engineFields, followup: followup };
 })();
 if (typeof module !== 'undefined') module.exports = EKO_FB;
