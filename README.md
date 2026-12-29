@@ -56,4 +56,5 @@
 - 只有「可判定 lastRound 的成果」或「核對通過的判準證據」會排入回饋重評。背景程序用同一份答案和事件訊號重評，prev 是上一版建議；只送 `goals.lastRound`、`goals.target`（企業設定的目標文字）和核對通過的判準。完整結果只留在個案紀錄。
 - `GET /api/cases/:id/feedback`：回傳回饋紀錄、依事件分開的送入欄位（`engine_fields_by_event`）、每次回饋重評。每次重評附回訪報告，分開寫引擎結論和規則層的行動調整（繼續／改試辦條件／擴大投入／換方案），並列出由引擎採用、只由規則層引用的項目。
 - 原報告都能回看：`/baseline/1`、`/reeval/<事件>`、`/reeval/<事件>--fb-<回饋編號>`。
+- 第二次回訪畫面在 Maggie repo 的 `howard` 分支；端到端測試 `tests/revisit-flow.py`（19 項，`EKO_PAGE` 指定頁面，模擬服務）。
 - 共用規則在 `feedback-core.js`。測試：`tests/feedback-core-test.cjs`（28 項）、`tests/feedback-flow.py`（`ENGINE=real` 時改用 EKO 測試引擎）、`tests/feedback-accept.py`（25 項：兩則事件分開採用、排程失敗後補排一次）。
