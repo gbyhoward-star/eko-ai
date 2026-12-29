@@ -33,6 +33,8 @@ const R2b = await gen(r2, R1.j); show('第 2 輪：同上，但 prev=第 1 輪�
 const strip = (o) => JSON.stringify(o, (k, v) => (['at', 'time', 'generated_at', 'inputs_hash', 'created', 'ts', 'answers'].includes(k) ? undefined : v));
 const flat = (o, p = '', out = {}) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) flat(v, p ? p + '.' + k : k, out); else out[p] = o; return out; };
 const ref = flat(JSON.parse(strip(R2.j)));
+{ const a = flat(JSON.parse(strip(R1.j))), d = Object.keys(Object.assign({}, a, ref)).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(ref[k]));
+  console.log('\n[第 1 輪 vs 第 2 輪] 差異 ' + d.length + ' 處：' + d.slice(0, 14).map((k) => k + ': ' + String(JSON.stringify(a[k])).slice(0, 70) + ' → ' + String(JSON.stringify(ref[k])).slice(0, 70)).join(' ｜ ')); }
 const probes = {
   'goals.lastRound=met': (it) => { it.goals.lastRound = 'met'; },
   'goals.lastRound=not_met': (it) => { it.goals.lastRound = 'not_met'; },
@@ -46,5 +48,5 @@ for (const [name, fn] of Object.entries(probes)) {
   const F = flat(JSON.parse(strip(X.j))), diff = Object.keys(Object.assign({}, ref, F)).filter((k) => JSON.stringify(ref[k]) !== JSON.stringify(F[k]));
   const echo = diff.filter((k) => /(goals|feedback|outcomes)/i.test(k)), real = diff.filter((k) => !/(goals|feedback|outcomes)/i.test(k));
   console.log(`[回饋探測] ${name}｜HTTP ${X.status}｜差異 ${diff.length} 處（回顯 ${echo.length}，其他 ${real.length}）：${real.slice(0, 10).join('，')}｜方向 ${sum(X).direction}`);
-  if (real.length) console.log('   樣例：' + real.slice(0, 4).map((k) => k + ': ' + JSON.stringify(ref[k]).slice(0, 80) + ' → ' + JSON.stringify(F[k]).slice(0, 80)).join(' ｜ '));
+  if (real.length) console.log('   樣例：' + real.slice(0, 6).map((k) => k + ': ' + String(JSON.stringify(ref[k])).slice(0, 90) + ' → ' + String(JSON.stringify(F[k])).slice(0, 90)).join(' ｜ '));
 }
