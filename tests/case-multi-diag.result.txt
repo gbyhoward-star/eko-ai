@@ -1,0 +1,102 @@
+真實引擎重跑（TEST-ONLY，虛構北辰個案；只保留驗收摘要）：https://github.com/gbyhoward-star/eko-ai/actions/runs/52541525894 ，分支 diag/case-engine @ c0ff131
+
+閘門（送入 multi 前）： {"distinct_customers":true,"same_change":true,"all_written_A":true,"all_apply":true,"multi":true}
+
+== 基準（prev=null）
+{
+ "http": 200,
+ "direction": "情境測試／補充資料",
+ "basis": [
+  "目前沒有正式市場情境，候選之間無法以未來適配比較；不代表應該維持（v1.2：資訊不足不得視為維持）。"
+ ],
+ "needs": [
+  "補充市場訊號（IQ3）：來源、日期、是否為書面或可核對資料（A 級），以及是否跨多個客戶、持續超過一期、競爭者已跟進或標準改變"
+ ],
+ "actions": [
+  "貴公司目前無法支應試辦，請先補充下方列出的資料，再重新評估。",
+  "以「新產品銷售」為主要指標（問卷 Q36 與企業內部資料），在24 個月內檢查成果；出現新的重大市場變化或指標未達時，重新評估。"
+ ],
+ "conclusion": null,
+ "reasons": [],
+ "changes": []
+}
+
+== 第 1 輪：criteria []（重現 run 52362783354）
+{
+ "http": 200,
+ "direction": "情境測試／補充資料",
+ "basis": [
+  "目前沒有正式市場情境，候選之間無法以未來適配比較；不代表應該維持（v1.2：資訊不足不得視為維持）。"
+ ],
+ "needs": [
+  "補充市場訊號（IQ3）：來源、日期、是否為書面或可核對資料（A 級），以及是否跨多個客戶、持續超過一期、競爭者已跟進或標準改變"
+ ],
+ "actions": [
+  "貴公司目前無法支應試辦，請先補充下方列出的資料，再重新評估。",
+  "以「新產品銷售」為主要指標（問卷 Q36 與企業內部資料），在24 個月內檢查成果；出現新的重大市場變化或指標未達時，重新評估。"
+ ],
+ "conclusion": "重新比較後，維持原策略",
+ "changed": false,
+ "reasons": [
+  "新增市場訊號：收入模式改變（訂閱、服務化）（可信度 A）"
+ ],
+ "changes": [
+  "方案：條件式轉型：加入「新市場滲透」：未列入 → 預期適配 不適用｜相容性 未知｜創新性 高｜可行性 未知（新列入比較（研究支持目標成果，或有 A／B 級市場變化指向））"
+ ]
+}
+
+== 第 2 輪：criteria ["multi"]（prev=基準）
+{
+ "http": 200,
+ "direction": "情境測試／補充資料",
+ "basis": [
+  "目前沒有正式市場情境，候選之間無法以未來適配比較；不代表應該維持（v1.2：資訊不足不得視為維持）。"
+ ],
+ "needs": [
+  "補充市場訊號（IQ3）：來源、日期、是否為書面或可核對資料（A 級），以及是否跨多個客戶、持續超過一期、競爭者已跟進或標準改變"
+ ],
+ "actions": [
+  "貴公司目前無法支應試辦，請先補充下方列出的資料，再重新評估。",
+  "以「新產品銷售」為主要指標（問卷 Q36 與企業內部資料），在24 個月內檢查成果；出現新的重大市場變化或指標未達時，重新評估。"
+ ],
+ "conclusion": "重新比較後，維持原策略",
+ "changed": false,
+ "reasons": [
+  "新增市場訊號：收入模式改變（訂閱、服務化）（可信度 A）"
+ ],
+ "changes": [
+  "方案：條件式轉型：加入「新市場滲透」：未列入 → 預期適配 不適用｜相容性 未知｜創新性 高｜可行性 未知（新列入比較（研究支持目標成果，或有 A／B 級市場變化指向））"
+ ]
+}
+
+== 第 2 輪：同上，但 prev=第 1 輪重評
+{
+ "http": 200,
+ "direction": "情境測試／補充資料",
+ "basis": [
+  "目前沒有正式市場情境，候選之間無法以未來適配比較；不代表應該維持（v1.2：資訊不足不得視為維持）。"
+ ],
+ "needs": [
+  "補充市場訊號（IQ3）：來源、日期、是否為書面或可核對資料（A 級），以及是否跨多個客戶、持續超過一期、競爭者已跟進或標準改變"
+ ],
+ "actions": [
+  "貴公司目前無法支應試辦，請先補充下方列出的資料，再重新評估。",
+  "以「新產品銷售」為主要指標（問卷 Q36 與企業內部資料），在24 個月內檢查成果；出現新的重大市場變化或指標未達時，重新評估。"
+ ],
+ "conclusion": "重新比較後，維持原策略",
+ "changed": false,
+ "reasons": [
+  "修正市場訊號：收入模式改變（訂閱、服務化）（可信度 A → A；影響範圍 0 → 1 項）"
+ ],
+ "changes": []
+}
+
+[第 1 輪 vs 第 2 輪] 差異 18 處：assessment.runs.0.state.signals.0.text: "[EVT-CASE-SUB] 主要客戶改採訂閱／服務化採購（A 級：客戶書面文件）（合成）" → "[EVT-CASE-SUB] 兩家主要客戶以書面通知改採訂閱／服務化採購（A 級：客戶書面文件；不同客戶、同一類採購變化）（合成）" ｜ assessment.runs.0.result.scenarios.watch.0.why: "A 級訊號，但結構性判準只有 0 項（需 ≥2，D2=B）" → "A 級訊號，但結構性判準只有 1 項（需 ≥2，D2=B）" ｜ assessment.main.state.signals.0.text: "[EVT-CASE-SUB] 主要客戶改採訂閱／服務化採購（A 級：客戶書面文件）（合成）" → "[EVT-CASE-SUB] 兩家主要客戶以書面通知改採訂閱／服務化採購（A 級：客戶書面文件；不同客戶、同一類採購變化）（合成）" ｜ assessment.main.result.scenarios.watch.0.why: "A 級訊號，但結構性判準只有 0 項（需 ≥2，D2=B）" → "A 級訊號，但結構性判準只有 1 項（需 ≥2，D2=B）" ｜ assessment.signals.revenue.text: "[EVT-CASE-SUB] 主要客戶改採訂閱／服務化採購（A 級：客戶書面文件）（合成）" → "[EVT-CASE-SUB] 兩家主要客戶以書面通知改採訂閱／服務化採購（A 級：客戶書面文件；不同客戶、同一類採購變化）（合成）" ｜ report.opp.watch.0.text: "[EVT-CASE-SUB] 主要客戶改採訂閱／服務化採購（A 級：客戶書面文件）（合成）" → "[EVT-CASE-SUB] 兩家主要客戶以書面通知改採訂閱／服務化採購（A 級：客戶書面文件；不同客戶、同一類採購變化）（合成）" ｜ report.opp.watch.0.why: "A 級訊號，但結構性判準只有 0 項（需 ≥2，D2=B）" → "A 級訊號，但結構性判準只有 1 項（需 ≥2，D2=B）" ｜ report.p4.inputs.signals.0.text: "[EVT-CASE-SUB] 主要客戶改採訂閱／服務化採購（A 級：客戶書面文件）（合成）" → "[EVT-CASE-SUB] 兩家主要客戶以書面通知改採訂閱／服務化採購（A 級：客戶書面文件；不同客戶、同一類採購變化）（合成）" ｜ report.audit.stages.2.inputs.0: "收入模式改變（訂閱、服務化）｜可信度 A｜判準：無｜影響：主要客戶" → "收入模式改變（訂閱、服務化）｜可信度 A｜判準：跨多個客戶或市場｜影響：主要客戶" ｜ report.audit.stages.2.outputs.watch.0.why: "A 級訊號，但結構性判準只有 0 項（需 ≥2，D2=B）" → "A 級訊號，但結構性判準只有 1 項（需 ≥2，D2=B）" ｜ report.advice.actions.1.what.0: "收入模式改變（訂閱、服務化）（目前可信度 A、影響範圍 0 項）：取得可核對的文件並確認影響範圍" → "收入模式改變（訂閱、服務化）（目前可信度 A、影響範圍 1 項）：取得可核對的文件並確認影響範圍" ｜ assessment.runs.0.state.signals.0.criteria.0: undefined → "multi" ｜ assessment.runs.0.result.scenarios.watch.0.criteria.0: undefined → "multi" ｜ assessment.main.state.signals.0.criteria.0: undefined → "multi"
+[回饋探測] goals.lastRound=met｜HTTP 200｜差異 7 處（回顯 2，其他 5）：assessment.runs.0.state.purpose.lastRoundMet，assessment.main.state.purpose.lastRoundMet，report.audit.stages.1.outputs.current.lastRound，diff.dyn.reasons.1.type，diff.dyn.reasons.1.text｜方向 情境測試／補充資料
+   樣例：assessment.runs.0.state.purpose.lastRoundMet: false → true ｜ assessment.main.state.purpose.lastRoundMet: false → true ｜ report.audit.stages.1.outputs.current.lastRound: "未回答" → "達到預期" ｜ diff.dyn.reasons.1.type: undefined → "enterprise" ｜ diff.dyn.reasons.1.text: undefined → "創新目標或競爭優勢來源改變（lastRound）"
+[回饋探測] goals.lastRound=not_met｜HTTP 200｜差異 6 處（回顯 2，其他 4）：report.audit.stages.1.outputs.current.lastRound，report.sw.notes.0，diff.dyn.reasons.1.type，diff.dyn.reasons.1.text｜方向 情境測試／補充資料
+   樣例：report.audit.stages.1.outputs.current.lastRound: "未回答" → "未達預期 → 啟動 BM 檢視" ｜ report.sw.notes.0: undefined → "上一輪創新沒有達到預期成果；依 EKO 規則，這會啟動商業模式檢視。" ｜ diff.dyn.reasons.1.type: undefined → "enterprise" ｜ diff.dyn.reasons.1.text: undefined → "創新目標或競爭優勢來源改變（lastRound）"
+[回饋探測] goals.target（填入目標文字）｜HTTP 200｜差異 30 處（回顯 2，其他 28）：report.audit.stages.1.outputs.target.statement，report.audit.stages.1.missing.1，report.audit.stages.1.missing.2，report.dynamic.triggers.1.text，report.dynamic.triggers.2.type，report.dynamic.triggers.2.when，report.dynamic.triggers.2.text，report.m1.advice.Q6_reassessment.1.text，report.m1.advice.Q6_reassessment.2.text，report.m1.advice.Q6_reassessment.2.when｜方向 情境測試／補充資料
+   樣例：report.audit.stages.1.outputs.target.statement: "未提供" → "兩年內新產品營收占比達到 20%；訂閱試辦轉換率 30%" ｜ report.audit.stages.1.missing.1: "具體創新目標" → "客觀 IP 指標（營收、新產品發布次數、新產品銷售、專利）" ｜ report.audit.stages.1.missing.2: "客觀 IP 指標（營收、新產品發布次數、新產品銷售、專利）" → undefined ｜ report.dynamic.triggers.1.text: "24 個月後檢查創新成果是否達成目標" → "24 個月後檢查創新成果是否達成目標（兩年內新產品營收占比達到 20%；訂閱試辦轉換率 30%）" ｜ report.dynamic.triggers.2.type: "annual" → "leading" ｜ report.dynamic.triggers.2.when: "2027-12-29" → undefined
+[回饋探測] intake.feedback（非問卷欄位）｜HTTP 200｜差異 0 處（回顯 0，其他 0）：｜方向 情境測試／補充資料
+[回饋探測] intake.outcomes（非問卷欄位）｜HTTP 200｜差異 0 處（回顯 0，其他 0）：｜方向 情境測試／補充資料
