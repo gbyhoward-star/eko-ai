@@ -40,3 +40,18 @@
 | `backend/case-api/` | 個案後端：登入（GitHub OAuth，只允許名單內帳號）、個案權限、讀寫私有資料、只接受受控事件範本；引擎輸入由後端以 case-core.js 重組 |
 | `.github/workflows/eko-case-api-deploy.yml` | 手動部署個案後端（Cloudflare Workers） |
 | `tests/q26-q37-diag.result.txt` | Q26–Q37 是否被引擎採用的實測 |
+
+## 個案回饋（Draft PR #5 擴充，TEST-ONLY）
+
+- `POST /api/cases/:id/feedback`：回饋追加到同一個案（`cases/<id>/feedback/<回饋編號>.json`）。種類：`target`（事先設定的目標）、`action`（實際行動）、`constraint`（資金缺口、碳費等限制，另外記錄）、`evidence`（結構性判準證據）、`outcome`（創新成果）。
+  - 每筆都綁定事件版本與當時的建議版本：事件重評，或上一次回饋重評。事件還沒重評前送回饋，回 409。
+  - 同一編號重送不重複入帳；同一編號但內容不同，回 409，更正要用新編號。成果找不到事先設定的目標，也回 409。
+- `goals.lastRound` 只在以下條件全部成立時判定 `met`／`not_met`，否則保留待確認：
+  - 觀察已完成、資料完整；
+  - 和事先設定的目標是同一指標、同一口徑；
+  - 目標在觀察期結束前設定。
+- 判準證據要先通過核對才會送引擎：`multi` 要不同客戶、同類變化、書面 A 級、都適用；`persist` 要連續兩期以上。
+- 只有「可判定 lastRound 的成果」或「核對通過的判準證據」會排入回饋重評。背景程序用同一份答案和事件訊號重評，prev 是上一版建議；只送 `goals.lastRound`、`goals.target`（企業設定的目標文字）和核對通過的判準。完整結果只留在個案紀錄。
+- `GET /api/cases/:id/feedback`：回傳回饋紀錄、送入引擎的欄位、每次回饋重評。每次重評附回訪報告，分開寫引擎結論和規則層的行動調整（繼續／改試辦條件／擴大投入／換方案），並列出由引擎採用、只由規則層引用的項目。
+- 原報告都能回看：`/baseline/1`、`/reeval/<事件>`、`/reeval/<事件>--fb-<回饋編號>`。
+- 共用規則在 `feedback-core.js`。測試：`tests/feedback-core-test.cjs`（23 項）、`tests/feedback-flow.py`（30 項；`ENGINE=real` 時改用 EKO 測試引擎）。

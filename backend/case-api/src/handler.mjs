@@ -3,6 +3,7 @@
 // 登入：GitHub OAuth（只允許 ALLOWED_LOGINS）→ 後端簽發 2 小時的工作階段（HMAC），頁面只放在記憶體。
 // 資料：私有 repo（DATA_REPO）經 GitHub contents API，憑證 DATA_TOKEN 只在後端。個案擁有者＝建立者，其他人一律 403。
 import CORE from '../../../case-core.js';
+import FB from '../../../feedback-core.js';
 import TPLF from '../../../data/event-templates.json' with { type: 'json' };
 const TPL = TPLF.templates, SESSION_TTL = 2 * 3600, ID_RE = /^EKO-C-[0-9A-Za-z-]{6,40}$/;
 const te = new TextEncoder(), td = new TextDecoder();
@@ -67,6 +68,12 @@ async function answerDoc(body, id, rev, me) {
 }
 function validSt(o) { const miss = []; if (!o.profile.name) miss.push('公司名稱'); if (!o.profile.industry) miss.push('產業'); if (!o.profile.focus) miss.push('主要競爭方式'); if (!o.goals.ipPrimary) miss.push('最優先的創新成果'); return miss; }
 
+async function ledgerOf(R, id) {   // 同一個案的回饋紀錄，依入帳順序
+  const fs = (await R.list('cases/' + id + '/feedback')).filter((f) => f.name.endsWith('.json'));
+  const L = (await Promise.all(fs.map((f) => R.read('cases/' + id + '/feedback/' + f.name)))).filter(Boolean);
+  return L.sort((a, b) => (a.seq - b.seq) || String(a.recorded_at).localeCompare(String(b.recorded_at)));
+}
+
 export async function handle(req, env) {
   const u = new URL(req.url), h = cors(env, req), R = repo(env);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
@@ -129,13 +136,37 @@ export async function handle(req, env) {
       await R.create('cases/' + id + '/answers/r1.json', A.doc, id + '：第 1 版答案');
       return J(h, { id, rev: 1 }, 201);
     }
-    const m = u.pathname.match(/^\/api\/cases\/([^/]+)(\/answers|\/events|\/baseline\/(\d+)|\/reeval\/([A-Za-z0-9_-]{3,60}))?$/); if (!m || !ID_RE.test(m[1])) return J(h, { error: 'not found' }, 404);
+    const m = u.pathname.match(/^\/api\/cases\/([^/]+)(\/answers|\/events|\/feedback|\/baseline\/(\d+)|\/reeval\/([A-Za-z0-9_#:-]{3,100}))?$/); if (!m || !ID_RE.test(m[1])) return J(h, { error: 'not found' }, 404);
     const id = m[1], own = await R.read('cases/' + id + '/owner.json');
     if (!own) return J(h, { error: '找不到個案' }, 404); if (own.owner !== me) return J(h, { error: '沒有這個個案的權限' }, 403);
     if (!m[2] && req.method === 'GET') {
       const [state, ans, rqs] = await Promise.all([R.read('cases/' + id + '/state.json'), R.list('cases/' + id + '/answers'), R.list('cases/' + id + '/requests')]);
       const revs = revsOf(ans), last = revs.length ? await R.read('cases/' + id + '/answers/r' + revs[revs.length - 1] + '.json') : null;
-      return J(h, { id, owner: own.owner, state: state || {}, revs, last, reqFiles: rqs.map((f) => f.name).filter((n) => n.endsWith('.json')).sort(), at: new Date().toISOString() });
+      const ledger = await ledgerOf(R, id);
+      return J(h, { id, owner: own.owner, state: state || {}, revs, last, reqFiles: rqs.map((f) => f.name).filter((n) => n.endsWith('.json')).sort(), feedback: ledger, engine_fields: FB.engineFields(ledger), at: new Date().toISOString() });
+    }
+    if (m[2] === '/feedback' && req.method === 'GET') {
+      const [state, ledger] = await Promise.all([R.read('cases/' + id + '/state.json'), ledgerOf(R, id)]), fu = ((state || {}).followups || []);
+      return J(h, { id, feedback: ledger, engine_fields: FB.engineFields(ledger), followups: fu, latest: fu.length ? fu[fu.length - 1] : null });
+    }
+    if (m[2] === '/feedback' && req.method === 'POST') {
+      // 回饋追加到同一個案：綁定事件版本與當時的建議版本；同一編號重送不重複入帳；只有成果（可判定 lastRound）或核對通過的判準證據才排入重評
+      const c = FB.clean(body); if (c.error) return J(h, { error: c.error }, 400); const d = c.doc;
+      const state = (await R.read('cases/' + id + '/state.json')) || {}, rv = (state.reevals || []).find((x) => (x.event && x.event.key ? x.event.key : x.event) === d.event_key);
+      if (!rv || !(state.processed || {})[d.event_key]) return J(h, { error: '這個個案還沒有事件 ' + d.event_key + ' 的重評建議，回饋無法綁定建議版本' }, 409);
+      const ledger = await ledgerOf(R, id), fu = (state.followups || []).filter((x) => x.event_key === d.event_key), lastFu = fu.length ? fu[fu.length - 1] : null;
+      if (d.kind === 'outcome' && !ledger.some((x) => x.kind === 'target' && x.id === d.target_id)) return J(h, { error: '成果要對照事先設定的目標：找不到目標 ' + d.target_id + '，請先登記目標' }, 409);
+      const sha = await sha256u(JSON.stringify(d)), f = 'cases/' + id + '/feedback/' + d.id + '.json';
+      const prior = await R.read(f);
+      if (prior) return prior.content_sha === sha ? J(h, { id: d.id, existing: true, note: '同一筆回饋已入帳，不重複', engine_fields: FB.engineFields(ledger) }) : J(h, { error: '回饋編號 ' + d.id + ' 已有不同內容；更正請用新的編號' }, 409);
+      const rec = Object.assign(d, { seq: ledger.length + 1, content_sha: sha, recorded_at: new Date().toISOString(), by: me,
+        recommendation_ref: { event_key: d.event_key, baseline_rev: rv.baseline_ref && rv.baseline_ref.rev, baseline_response_sha256: rv.baseline_ref && rv.baseline_ref.response_sha256, reeval_file: 'reeval-' + d.event_key + '.json', direction: rv.after_detail ? rv.after_detail.direction : rv.before_detail && rv.before_detail.direction,
+          version: lastFu ? lastFu.key : d.event_key, version_label: lastFu ? '回饋重評 ' + lastFu.feedback_id : '事件重評' } });
+      if (d.kind === 'evidence') rec.gate = FB.gate(d);
+      try { await R.create(f, rec, id + '：回饋 ' + d.id + '（' + d.kind + '）'); } catch (e) { if (e.code === 409) return J(h, { id: d.id, existing: true, note: '同一筆回饋已入帳，不重複' }); throw e; }
+      const L2 = ledger.concat([rec]), ef = FB.engineFields(L2, rec.id), use = ef.used.find((u) => u.id === rec.id), queue = !!use && (d.kind === 'outcome' || d.kind === 'evidence');
+      if (queue) await R.create('cases/' + id + '/requests/' + Date.now() + '-FB-' + d.id + '.json', { case_id: id, type: 'feedback', feedback_id: d.id, event_key: d.event_key, submitted_at: rec.recorded_at, by: me }, id + '：回饋 ' + d.id + ' 排入重評');
+      return J(h, { id: d.id, seq: rec.seq, recommendation_ref: rec.recommendation_ref, gate: rec.gate || null, engine_use: use || null, excluded: ef.excluded.find((x) => x.id === rec.id) || null, queued_reeval: queue }, 201);
     }
     if (m[4] && req.method === 'GET') { const b = await R.read('cases/' + id + '/reeval-' + m[4] + '.json'); return b ? J(h, b) : J(h, { error: '重評結果尚未產生' }, 404); }
     if (m[3] && req.method === 'GET') { const b = await R.read('cases/' + id + '/baseline-r' + Number(m[3]) + '.json'); return b ? J(h, b) : J(h, { error: '基準尚未產生' }, 404); }
