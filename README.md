@@ -57,5 +57,5 @@
 - `GET /api/cases/:id/feedback`：回傳回饋紀錄、依事件分開的送入欄位（`engine_fields_by_event`）、每次回饋重評。每次重評附回訪報告，分開寫引擎結論和規則層的行動調整（繼續／改試辦條件／擴大投入／換方案），並列出由引擎採用、只由規則層引用的項目。
 - 原報告都能回看：`/baseline/1`、`/reeval/<事件>`、`/reeval/<事件>--fb-<回饋編號>`。
 - 後端允許來源：`backend/case-api/wrangler.toml` 的 `ALLOWED_ORIGINS`，含綠色測試入口 `https://eko-ai-test.pages.dev`；測試 `tests/origin-test.mjs`（12 項）。
-- 第二次回訪畫面在 Maggie repo 的 `howard` 分支；端到端測試 `tests/revisit-flow.py`（19 項，`EKO_PAGE` 指定頁面，模擬服務）。
+- 第二次回訪畫面在 Maggie repo 的 `howard` 分支；端到端測試 `tests/revisit-flow.py`（19 項，`EKO_PAGE` 指定頁面，模擬服務；`EKO_AS_PAGES=1` 以綠色入口網域開頁，20 項）。
 - 共用規則在 `feedback-core.js`。測試：`tests/feedback-core-test.cjs`（28 項）、`tests/feedback-flow.py`（`ENGINE=real` 時改用 EKO 測試引擎）、`tests/feedback-accept.py`（25 項：兩則事件分開採用、排程失敗後補排一次）。
