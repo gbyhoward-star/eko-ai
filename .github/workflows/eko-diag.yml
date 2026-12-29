@@ -1,13 +1,28 @@
-name: EKO 個案回饋真實引擎驗收（PR #5 @ 7212737，TEST-ONLY，不部署、不寫 repo）
+name: EKO 測試服務連線與新版回饋真實引擎驗收（PR #5 @ a429e1e，TEST-ONLY，不部署、不寫 repo）
 on:
   push: { branches: [diag/case-engine] }
 permissions: { contents: read }
 jobs:
-  diag:
+  cors:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 核對兩個測試服務是否接受綠色測試入口（只送預檢與未登入的讀取；不建立會員、不帶憑證）
+        run: |
+          R=https://eko-rules-test.maggie-28f.workers.dev; B=https://eko-billing-test.maggie-28f.workers.dev
+          show() { grep -iE '^(HTTP|access-control|vary)' /tmp/h | tr -d '\r' | sed 's/^/    /'; }
+          for O in https://eko-ai-test.pages.dev https://huhu911-hub.github.io https://example.com; do
+            echo "##### Origin $O"
+            for P in /v1/generate /v1/account/enter /v1/account/load /v1/account/save; do
+              echo "  OPTIONS rules-test $P"; curl -sS -m 30 -o /dev/null -D /tmp/h -X OPTIONS -H "Origin: $O" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' "$R$P" || true; show; done
+            echo "  POST rules-test /v1/account/load（無效 token）"; curl -sS -m 30 -o /tmp/b -D /tmp/h -H "Origin: $O" -H 'Content-Type: application/json' -d '{"token":"invalid-diag"}' "$R/v1/account/load" || true; show; head -c 200 /tmp/b; echo
+            echo "  OPTIONS billing-test /v1/me"; curl -sS -m 30 -o /dev/null -D /tmp/h -X OPTIONS -H "Origin: $O" -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: authorization' "$B/v1/me" || true; show
+            echo "  GET billing-test /v1/me（無效 token）"; curl -sS -m 30 -o /tmp/b -D /tmp/h -H "Origin: $O" -H 'Authorization: Bearer invalid-diag' "$B/v1/me" || true; show; head -c 200 /tmp/b; echo
+          done
+  engine:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { ref: 7212737d339ee11729c90980855364e0a1d842a5 }
+        with: { ref: a429e1e05d5fb85c142a36ec661946f23661a7e0 }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: ENGINE=real python3 tests/feedback-flow.py
