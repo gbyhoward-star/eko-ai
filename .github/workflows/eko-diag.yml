@@ -1,4 +1,4 @@
-name: EKO 北辰 multi 重跑與回饋欄位探測（TEST-ONLY，不部署）
+name: EKO 個案回饋真實引擎驗收（PR #5 @ 7212737，TEST-ONLY，不部署、不寫 repo）
 on:
   push: { branches: [diag/case-engine] }
 permissions: { contents: read }
@@ -7,6 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { ref: 7212737d339ee11729c90980855364e0a1d842a5 }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - run: node scripts/diag-multi.mjs
+      - run: ENGINE=real python3 tests/feedback-flow.py
