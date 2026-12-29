@@ -1,4 +1,4 @@
-name: EKO Q26–Q37 採用診斷（TEST-ONLY，不部署）
+name: EKO 北辰 multi 重跑與回饋欄位探測（TEST-ONLY，不部署）
 on:
   push: { branches: [diag/case-engine] }
 permissions: { contents: read }
@@ -9,4 +9,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - run: node scripts/diag-q26.mjs
+      - run: node scripts/diag-multi.mjs
