@@ -5,7 +5,8 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 
 [vars]
-ALLOWED_ORIGINS = "https://gbyhoward-star.github.io,https://huhu911-hub.github.io"
+# 明確列出的允許來源（完整比對，不含萬用字元與預覽子網域）；eko-ai-test.pages.dev＝綠色 EKO 測試入口（Howard 2026-12-29 核准）
+ALLOWED_ORIGINS = "https://gbyhoward-star.github.io,https://huhu911-hub.github.io,https://eko-ai-test.pages.dev"
 ALLOWED_LOGINS = "gbyhoward-star"
 DATA_REPO = "gbyhoward-star/eko-ai-data"
 # 沿用現行 EKO 會員登入：用 EKO 金流服務現有的 GET /v1/me（Bearer 會員 token → member.email）確認身分

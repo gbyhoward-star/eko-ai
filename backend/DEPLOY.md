@@ -56,7 +56,7 @@ GitHub → Settings → Developer settings → Fine-grained tokens → Generate�
 
 > 若公司 Cloudflare 帳號不開 API token 給 GitHub，也可由管理者在本機 `backend/case-api` 執行 `npx wrangler deploy`，再用 `npx wrangler secret put DATA_TOKEN`（以及 `SESSION_SECRET`、`GH_OAUTH_ID`、`GH_OAUTH_SECRET`）。
 
-`wrangler.toml` 已設定：`ALLOWED_ORIGINS = https://gbyhoward-star.github.io`、`ALLOWED_LOGINS = gbyhoward-star`、`DATA_REPO = gbyhoward-star/eko-ai-data`。要加測試帳號，改 `ALLOWED_LOGINS`（逗號分隔）。
+`wrangler.toml` 已設定：`ALLOWED_ORIGINS = https://gbyhoward-star.github.io, https://huhu911-hub.github.io, https://eko-ai-test.pages.dev`（完整比對，不接受預覽子網域）、`ALLOWED_LOGINS = gbyhoward-star`、`DATA_REPO = gbyhoward-star/eko-ai-data`。要加測試帳號，改 `ALLOWED_LOGINS`（逗號分隔）。
 
 ## 5. 接上首頁（Worker 部署完成後才做）
 
