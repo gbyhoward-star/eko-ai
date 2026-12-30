@@ -19,7 +19,7 @@
 | 放哪裡 | 名稱 | 內容 |
 |---|---|---|
 | `eko-ai-data` → Variables | `EKO_CODE_REF` | 與 Worker 部署包同一個 commit 的完整 40 碼（見部署包 `VERSION.json`）。PR #4 的 `2dccf11…` 不認得回饋重評，會把請求永久標為 rejected，所以要在第一次回填**之前**換好 |
-| `eko-ai-data` → Actions 權限 | Workflow permissions | Read and write |
+| `eko-ai-data` → Actions 權限 | Workflow permissions | 不必改：workflow 已自行宣告 `contents: write`，維持預設唯讀即可 |
 | Worker secret | `DATA_TOKEN` | fine-grained token，只限 `eko-ai-data`，Contents 讀寫 |
 | Worker secret | `SESSION_SECRET` | 隨機 32 字元以上 |
 | Worker secret | `EKO_ALLOWED_EMAILS` | 兩個 EKO 測試會員 Email，逗號分隔 |

@@ -99,6 +99,10 @@ try:
         print('【四】關頁後重新登入'); cx, pg = ctx(); login(pg, E1); pg.wait_for_selector('#rv-out', timeout=15000); t = pg.inner_text('#rv')
         check('讀回同一個個案', cid in t and len(os.listdir(DATA + '/cases')) == 1, cid); check('答案版本仍是第 1 版', '第 1 版答案' in t); check('讀回行動與成果 18% 對 30%', '對兩家客戶提出月費報價' in t and '18%' in pg.inner_text('#rv-out') and '30%' in pg.inner_text('#rv-out')); check('有下一步、再評估條件與試辦假設標示', '再試一期' in pg.inner_text('#rv-next') and '試辦假設' in pg.inner_text('#rv-next') and '訂閱試辦轉換率' in pg.inner_text('#rv-when')); shot(pg, '重新登入讀回')
         s, j = pg.evaluate(sess, API); S1 = j['session']; r = pg.evaluate(CALL, [API, 'POST', f'/api/cases/{cid}/feedback', oc, S1]); worker('重評後重送'); check('重評完成後再重送：請求、重評、引擎呼叫都沒有增加', r[1]['existing'] and not r[1]['requeued'] and len(rq()) == 1 and len(st()['followups']) == 1 and calls() == c0 + 1)
+        def chk(g, btn):
+            g.goto(PO + '/check.html'); g.wait_for_function("!document.getElementById('who').textContent.startsWith('讀取')"); g.fill('#cid', cid); g.click(btn); g.wait_for_function("!/檢查中/.test(document.getElementById('sum').textContent)", timeout=20000); return g.inner_text('#sum')
+        CHK = os.path.exists(SITE + '/check.html')
+        if CHK: h1 = tree(DATA); r = chk(pg, '#b3'); check('檢查頁：擁有者重送同一筆成果，沒有重複', r == '全部通過' and tree(DATA) == h1, r); r = chk(pg, '#b2'); check('檢查頁：擁有者按跨帳號檢查會被提醒換帳號，不寫入', '第二個帳號' in r and tree(DATA) == h1, r)
         ek = 'EVT-CASE-SUB_v1'; RD = [('GET', f'/api/cases/{cid}', None), ('GET', f'/api/cases/{cid}/feedback', None), ('GET', f'/api/cases/{cid}/baseline/1', None), ('GET', f'/api/cases/{cid}/reeval/{ek}', None)]
         r1 = json.load(open(D + '/answers/r1.json')); WT = [('POST', f'/api/cases/{cid}/answers', {'intake': r1['intake'], 'idem': 'x-other'}), ('POST', f'/api/cases/{cid}/events', {'event_id': 'EVT-CASE-SUB', 'version': 2, 'answers_rev': 1}), ('POST', f'/api/cases/{cid}/feedback', dict(oc, id='OC-OTHER-1')), ('POST', f'/api/cases/{cid}/feedback', oc)]
         ow = [pg.evaluate(CALL, [API, m, u, None, S1])[0] for m, u, _ in RD]; check('對照：擁有者讀這四個端點都是 200', ow == [200] * 4, ow); h0 = tree(DATA); cx.close()
@@ -108,11 +112,13 @@ try:
         a = [pg.evaluate(CALL, [API, m, u, b, S1[:-3] + 'abc'])[0] for m, u, b in LS]; check('竄改過的工作階段：全部 401', a == [401] * len(LS), a)
         r = pg.evaluate(CALL, [API, 'POST', '/auth/eko', {'token': 'eko-forged'}, None]); check('無效的會員憑證不能換工作階段 → 401', r[0] == 401)
         r = pg.evaluate(CALL, [API, 'GET', '/auth/login?return=' + PO + '/', None, None]); check('沒設定 GitHub OAuth 時：GitHub 登入回 501，EKO 會員登入不受影響', r[0] == 501, r[1])
+        if CHK: r = chk(pg, '#b1'); check('檢查頁：未登入檢查全部 401', r == '全部通過', r)
         print('【六】第二個帳號（免費）'); login(pg, E2); s, j = pg.evaluate(sess, API); S2 = (j or {}).get('session'); me = pg.evaluate(CALL, [API, 'GET', '/api/me', None, S2]); check('第二個帳號登入成功（後端認得是自己）', s == 200 and me[0] == 200 and me[1]['login'].endswith(E2), me)
         check('維持免費會員', '免費' in pg.inner_text('#mbtn'), pg.inner_text('#mbtn')); check('登入後看不到別人的回訪', pg.query_selector('#rv') is None)
         r = pg.evaluate(CALL, [API, 'GET', '/api/cases', None, S2]); check('個案清單是空的', r[0] == 200 and r[1]['cases'] == [])
         a = [pg.evaluate(CALL, [API, m, u, b, S2])[0] for m, u, b in RD]; check('讀第一個帳號的個案：4 個端點都是 403', a == [403] * 4, a)
         a = [pg.evaluate(CALL, [API, m, u, b, S2])[0] for m, u, b in WT]; check('寫第一個帳號的個案：答案、事件、回饋（新的與重送）都是 403', a == [403] * 4, a)
+        if CHK: r = chk(pg, '#b2'); check('檢查頁：第二個帳號跨帳號檢查全部 403', r == '全部通過', r); shot(pg, '跨帳號檢查')
         check('被擋下後資料區完全沒有變動', tree(DATA) == h0); shot(pg, '第二個帳號'); cx.close(); check('頁面沒有錯誤', not errs, '；'.join(errs[:3])); br.close()
 finally: stop()
 print(f'\n{cnt[0]} 項，失敗 {cnt[1]}｜結果：' + ('全部通過' if ok else '有失敗')); sys.exit(0 if ok else 1)
