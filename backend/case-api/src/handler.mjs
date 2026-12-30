@@ -90,10 +90,12 @@ async function enqueueFeedback(R, id, rec, ledger) {
 export async function handle(req, env) {
   const u = new URL(req.url), h = cors(env, req), R = repo(env);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
+  if (!env.SESSION_SECRET) return J(h, { error: '後端尚未設定完成（缺 SESSION_SECRET）' }, 503);
   try {
     // ---- 登入（GitHub OAuth）----
     if (u.pathname === '/auth/login') {
       const ret = u.searchParams.get('return') || ''; if (!allowedReturn(env, ret)) return J(h, { error: '不允許的返回網址' }, 400);
+      if (!env.GH_OAUTH_ID || !env.GH_OAUTH_SECRET) return J(h, { error: 'GitHub 登入未開通；請用 EKO 會員登入' }, 501);
       // state 綁定發起登入的瀏覽器：隨機 nonce 與 PKCE verifier 只放在後端網域的 HttpOnly cookie；state 只帶 nonce 的雜湊
       const nonce = rnd(), verifier = rnd() + rnd(), exp = Math.floor(Date.now() / 1000) + 600;
       const state = await seal(env, { r: ret, exp, k: 'state', nh: await sha256u(nonce) });
