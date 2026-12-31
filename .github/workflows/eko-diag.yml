@@ -1,4 +1,4 @@
-name: EKO 個案後端與綠色入口線上核對（TEST-ONLY，不帶憑證、不部署、不寫 repo）
+name: EKO 會員登入失敗診斷（TEST-ONLY，不帶憑證、不部署、不寫 repo）
 on:
   push: { branches: [diag/case-engine] }
 permissions: { contents: read }
@@ -6,18 +6,16 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: 後端與入口
+      - name: 測試站、個案 Worker、會員服務（無憑證）
         run: |
-          A=https://eko-case-api.maggie-28f.workers.dev; P=https://eko-ai-test.pages.dev; C=EKO-C-20261231-0000-TEST
-          a() { L="$1"; shift; curl -sS -m 30 -o /tmp/b -D /tmp/h "$@" || true; echo "$L | $(head -1 /tmp/h | tr -d '\r') | allow-origin=$(grep -i '^access-control-allow-origin:' /tmp/h | cut -d' ' -f2- | tr -d '\r') | $(head -c 160 /tmp/b | tr '\n' ' ')"; }
-          a "GET /api/me" "$A/api/me"
-          a "GET / " "$A/"
-          for O in https://eko-ai-test.pages.dev https://huhu911-hub.github.io https://abc.eko-ai-test.pages.dev https://example.com; do a "OPTIONS $O" -X OPTIONS -H "Origin: $O" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization,content-type' "$A/api/cases"; done
-          for U in /api/cases /api/cases/$C /api/cases/$C/feedback /api/cases/$C/baseline/1; do a "401? GET $U" -H "Origin: $P" "$A$U"; done
-          for U in /api/cases /api/cases/$C/answers /api/cases/$C/events /api/cases/$C/feedback; do a "401? POST $U" -H "Origin: $P" -H 'Content-Type: application/json' -d '{}' "$A$U"; done
-          a "forged session" -H "Origin: $P" -H 'Authorization: Bearer x.y' "$A/api/me"
-          a "auth/eko 無效 token（401＝會員核對變數已設；501＝未設）" -H "Origin: $P" -H 'Content-Type: application/json' -d '{"token":"invalid-diag"}' "$A/auth/eko"
-          a "auth/login（501＝未開 GitHub 登入；400＝允許來源未設）" "$A/auth/login?return=$P/"
+          A=https://eko-case-api.maggie-28f.workers.dev; P=https://eko-ai-test.pages.dev; B=https://eko-billing-test.maggie-28f.workers.dev; R=https://eko-rules-test.maggie-28f.workers.dev
+          a() { L="$1"; shift; curl -sS -m 30 -o /tmp/b -D /tmp/h "$@" || true; echo "$L | $(head -1 /tmp/h | tr -d '\r') | allow-origin=$(grep -i '^access-control-allow-origin:' /tmp/h | cut -d' ' -f2- | tr -d '\r') | allow-headers=$(grep -i '^access-control-allow-headers:' /tmp/h | cut -d' ' -f2- | tr -d '\r') | $(head -c 200 /tmp/b | tr '\n' ' ')"; }
           a "Pages version.json" "$P/version.json"
-          curl -sS -m 30 "$P/check.html" -o /tmp/c; echo "check.html sha256=$(sha256sum /tmp/c | cut -d' ' -f1)"
-          curl -sS -m 60 "$P/%E5%95%8F%E5%8D%B7%E5%88%86%E6%AE%B5%E8%A9%95%E4%BC%B0_%E8%A9%A6%E7%94%A8" -o /tmp/p; echo "page sha256=$(sha256sum /tmp/p | cut -d' ' -f1)"; grep -oE "EKO_PAGE_VERSION = '[^']*'|EKO_CASE_API_URL = '[^']*'" /tmp/p || true
+          curl -sS -m 60 "$P/%E5%95%8F%E5%8D%B7%E5%88%86%E6%AE%B5%E8%A9%95%E4%BC%B0_%E8%A9%A6%E7%94%A8" -o /tmp/p; echo "page sha256=$(sha256sum /tmp/p | cut -d' ' -f1)"; grep -oE "EKO_PAGE_VERSION = '[^']*'|EKO_CASE_API_URL = '[^']*'|const secLocked[^;]*;|const FULL[^;]*;" /tmp/p || true
+          a "Worker GET /api/me" "$A/api/me"
+          a "Worker POST /auth/eko 無效 token" -H "Origin: $P" -H 'Content-Type: application/json' -d '{"token":"invalid-diag"}' "$A/auth/eko"
+          a "Worker POST /auth/eko 無 token" -H "Origin: $P" -H 'Content-Type: application/json' -d '{}' "$A/auth/eko"
+          a "會員服務 OPTIONS /v1/me（測試站來源）" -X OPTIONS -H "Origin: $P" -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: authorization' "$B/v1/me"
+          a "會員服務 GET /v1/me 無效 token（外部直連）" -H "Origin: $P" -H 'Authorization: Bearer invalid-diag' "$B/v1/me"
+          a "會員服務 GET /v1/me 無 Authorization" -H "Origin: $P" "$B/v1/me"
+          a "帳號服務 OPTIONS /v1/account/enter（測試站來源）" -X OPTIONS -H "Origin: $P" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' "$R/v1/account/enter"
