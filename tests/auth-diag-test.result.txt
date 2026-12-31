@@ -1,9 +1,8 @@
-  通過 上游回 1042 → 401；紀錄 upstream_status=404、cf_1042=true、email_present=false
-  通過 1042：紀錄與回應都不含 token、Email
-  通過 token 失效（上游 401）→ 401；cf_1042=false、upstream_status=401
-  通過 上游 200 有 member.email → 200 發工作階段；紀錄 email_present=true、email_field=member.email，不含 Email 值
-  通過 上游 200 只有頂層 email、不在名單 → 403（名單判斷不變），紀錄 email_field=email
-  通過 連不上上游 → 401；紀錄 fetch_error=TypeError、upstream_status=null
-  通過 紀錄不含上游回應內容
+  通過 Cloudflare 1042 → 瀏覽器只看到原本的 401；日誌 cf_1042=true、upstream_status=404、result=401｜日誌：{"event":"auth_eko_upstream","at":"2026-12-31T11:32:37.986Z","upstream_status":404,"email_present":false,"email_field":null,"cf_1042":true,"fetch_error":null,"result":401}
+  通過 上游 401（token 失效）→ 401；日誌 upstream_status=401、cf_1042=false、result=401｜日誌：{"event":"auth_eko_upstream","at":"2026-12-31T11:32:37.987Z","upstream_status":401,"email_present":false,"email_field":null,"cf_1042":false,"fetch_error":null,"result":401}
+  通過 上游 200 有 member.email、不在名單 → 403；日誌 email_present=true、email_field=member.email、result=403，不含 Email 值｜日誌：{"event":"auth_eko_upstream","at":"2026-12-31T11:32:37.988Z","upstream_status":200,"email_present":true,"email_field":"member.email","cf_1042":false,"fetch_error":null,"result":403}
+  通過 上游 200 只有頂層 email、在名單 → 200 發工作階段；日誌 email_field=email、result=200｜日誌：{"event":"auth_eko_upstream","at":"2026-12-31T11:32:37.988Z","upstream_status":200,"email_present":true,"email_field":"email","cf_1042":false,"fetch_error":null,"result":200}
+  通過 連不上上游 → 401；日誌 fetch_error=TypeError、upstream_status=null｜日誌：{"event":"auth_eko_upstream","at":"2026-12-31T11:32:37.990Z","upstream_status":null,"email_present":false,"email_field":null,"cf_1042":false,"fetch_error":"TypeError","result":401}
+  通過 上游其他錯誤（522）→ 401；日誌與回應都不含上游回應內容｜日誌：{"event":"auth_eko_upstream","at":"2026-12-31T11:32:37.991Z","upstream_status":522,"email_present":false,"email_field":null,"cf_1042":false,"fetch_error":null,"result":401}
 
-7 項，失敗 0｜結果：全部通過
+6 項，失敗 0｜結果：全部通過

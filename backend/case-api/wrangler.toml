@@ -14,3 +14,8 @@ DATA_REPO = "gbyhoward-star/eko-ai-data"
 # 沿用現行 EKO 會員登入：用 EKO 金流服務現有的 GET /v1/me（Bearer 會員 token → member.email）確認身分
 EKO_ACCOUNT_VERIFY_URL = "https://eko-billing-test.maggie-28f.workers.dev/v1/me"
 # 測試名單 EKO_ALLOWED_EMAILS（逗號分隔的 EKO 會員 Email）不寫在這裡：repo 是公開的，改用 secret 設定；沒設定＝沒有人能用
+
+# 診斷（TEST-ONLY）：保留 Worker 日誌，只有 Cloudflare 帳號成員看得到；/auth/eko 只寫一行 auth_eko_upstream（上游狀態碼、Email 欄位是否存在、1042、錯誤類型），不含 token 與 Email 值
+[observability]
+enabled = true
+head_sampling_rate = 1
