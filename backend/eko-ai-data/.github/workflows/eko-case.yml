@@ -33,7 +33,9 @@ jobs:
         working-directory: data
         run: |
           git config user.name "eko-case-bot"; git config user.email "eko-case-bot@users.noreply.github.com"
-          git add cases control 2>/dev/null || true
+          # 分開暫存：control/ 是選用的，沒有它時 cases/ 仍要寫回；git add 失敗就讓這一步失敗，不吞錯誤
+          git add -- cases
+          if [ -d control ]; then git add -- control; fi
           if git diff --cached --quiet; then echo "沒有變更"; exit 0; fi
           git commit -qm "背景處理結果（$(date -u +%FT%TZ)）"
           for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep $((i*3)); done
