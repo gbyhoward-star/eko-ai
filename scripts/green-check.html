@@ -4,11 +4,11 @@
 <p>先在<a href="./%E5%95%8F%E5%8D%B7%E5%88%86%E6%AE%B5%E8%A9%95%E4%BC%B0_%E8%A9%A6%E7%94%A8.html">測試頁</a>登入，再用<b>同一個分頁</b>開這一頁。這裡只使用目前的登入，不需要貼密碼或憑證。</p>
 <p id="who">讀取登入狀態…</p>
 <label for="cid">個案編號（第二次回訪頁上方的 EKO-C-…）</label><input id="cid" autocomplete="off" placeholder="EKO-C-20261231-0000-ABCD">
-<button id="b1">未登入檢查</button><button id="b2">跨帳號檢查</button><button id="b3">重送同一筆成果</button>
+<button id="b0">會員核對（401 診斷）</button><button id="b1">未登入檢查</button><button id="b2">跨帳號檢查</button><button id="b3">重送同一筆成果</button>
 <div id="sum" role="status"></div><table id="out" hidden><thead><tr><th>檢查</th><th>結果</th></tr></thead><tbody></tbody></table></main>
 <script>
 (function () {
-  var API = '__CASE_API__', $ = function (i) { return document.getElementById(i); }, ses = null, me = '';
+  var API = '__CASE_API__', BILL = '__BILL_API__', $ = function (i) { return document.getElementById(i); }, ses = null, me = '';
   function row(t, ok, x) { $('out').hidden = false; var r = $('out').tBodies[0].insertRow(), a = r.insertCell(), b = r.insertCell(); a.textContent = t; b.textContent = (ok ? '通過' : '沒通過') + (x ? '：' + x : ''); b.className = ok ? 'ok' : 'no'; return ok; }
   function call(m, p, b, auth) { var h = { 'Content-Type': 'application/json' }; if (auth) h.Authorization = 'Bearer ' + auth; return fetch(API + p, { method: m, headers: h, body: b ? JSON.stringify(b) : undefined }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); }); }
   async function login() { var a = null; try { a = JSON.parse(sessionStorage.getItem('eko_acct')); } catch (_) {} if (!a || !a.token) { $('who').textContent = '這個分頁沒有登入（可做「未登入檢查」）。'; return; }
@@ -18,6 +18,14 @@
   function writes(c) { return [['寫答案', 'POST', '/api/cases/' + c + '/answers', {}], ['送事件', 'POST', '/api/cases/' + c + '/events', {}], ['寫回饋', 'POST', '/api/cases/' + c + '/feedback', {}]]; }   // 內容是空的：就算權限有漏洞，也只會被格式檢查擋下，不會寫入
   async function all(L, want, auth) { var ok = true; for (var i = 0; i < L.length; i++) { var r = await call(L[i][1], L[i][2], L[i][3], auth); ok = row(L[i][0], r.s === want, r.s + (r.s === want ? '' : '（應為 ' + want + '）')) && ok; } return ok; }
   function run(f) { return async function () { $('out').tBodies[0].innerHTML = ''; $('out').hidden = true; $('sum').textContent = '檢查中…'; document.querySelectorAll('button').forEach(function (b) { b.disabled = true; }); try { var r = await f(); if (r != null) $('sum').textContent = r ? '全部通過' : '有項目沒通過'; } catch (e) { $('sum').textContent = '連線失敗：' + e.message; } document.querySelectorAll('button').forEach(function (b) { b.disabled = false; }); }; }
+  // 會員核對：同一個登入，瀏覽器直接問會員服務 /v1/me，再交給個案後端 /auth/eko；只顯示時間、狀態碼、有沒有 Email 欄位，不顯示 token 或 Email
+  $('b0').onclick = run(async function () { var a = null; try { a = JSON.parse(sessionStorage.getItem('eko_acct')); } catch (_) {} if (!a || !a.token) { $('sum').textContent = '這個分頁沒有登入：請先在測試頁登入，再用同一個分頁開這一頁。'; return null; }
+    var t = new Date().toISOString(), m = await fetch(BILL + '/v1/me', { headers: { Authorization: 'Bearer ' + a.token } }), mj = await m.json().catch(function () { return {}; });
+    var e = await call('POST', '/auth/eko', { token: a.token }), em = !!(mj.member && mj.member.email), te = !!mj.email;
+    row('時間', true, t); row('瀏覽器 → 會員服務 /v1/me', m.status === 200, 'HTTP ' + m.status); row('/v1/me 有 Email 欄位', em || te, em ? 'member.email' : te ? '頂層 email' : '沒有');
+    row('個案後端 POST /auth/eko', e.s === 200, 'HTTP ' + e.s + (e.j.error ? '：' + e.j.error : ''));
+    var why = m.status !== 200 ? '會員服務不接受這個登入（token 失效或會員服務問題）' : !(em || te) ? '會員服務有回應但沒有 Email 欄位' : e.s === 401 ? '瀏覽器查得到會員，個案後端卻查不到 → 第一個失敗點在「個案 Worker → 會員服務」' : e.s === 403 ? '帳號不在測試名單' : e.s === 200 ? '登入正常' : '其他（' + e.s + '）';
+    row('判讀', e.s === 200, why); $('sum').textContent = '請把這張表截圖回傳（不含 token 或 Email）'; return null; });
   $('b1').onclick = run(async function () { var c = id(); if (!c) return null; return all([['個案清單', 'GET', '/api/cases']].concat(reads(c), writes(c)), 401, ''); });
   $('b2').onclick = run(async function () { var c = id(); if (!c) return null; if (!ses) { $('sum').textContent = '請先用第二個帳號登入。'; return null; }
     var r = await call('GET', '/api/cases/' + c, null, ses); if (r.s === 200) { $('sum').textContent = '這是你自己的個案。請改用第二個帳號登入後再檢查。'; return null; }
