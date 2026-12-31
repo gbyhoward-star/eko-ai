@@ -23,4 +23,11 @@ x = await run(() => { throw new TypeError('network down'); });
 chk('連不上上游 → 401；日誌 fetch_error=TypeError、upstream_status=null', x.st === 401 && x.L.fetch_error === 'TypeError' && x.L.upstream_status === null && clean(x), x.log);
 x = await run(() => new Response('<html>' + 'x'.repeat(500) + '</html>', { status: 522 }));
 chk('上游其他錯誤（522）→ 401；日誌與回應都不含上游回應內容', x.st === 401 && x.L.upstream_status === 522 && clean(x), x.log);
+// Service binding：有綁定時走綁定、不走公開網址；沒通過核對仍是 401，不在名單仍是 403
+const bind = (f) => { env.EKO_ACCOUNT = { fetch: async (u, o) => f(String(u), o) }; }, pub = () => { throw new Error('不應該走公開網址'); };
+let seen = null; bind((u, o) => { seen = [u, o.headers.Authorization]; return new Response(JSON.stringify({ member: { email: MAIL } }), { status: 200 }); });
+x = await run(pub); chk('有 Service binding → 走綁定、帶同一個 token、200；日誌 via=binding', x.st === 200 && x.L.via === 'binding' && x.L.result === 200 && seen[0] === env.EKO_ACCOUNT_VERIFY_URL && seen[1] === 'Bearer ' + TOK && !x.log.includes(TOK) && !x.log.includes(MAIL), x.log);
+bind(() => new Response('{}', { status: 401 })); x = await run(pub); chk('Service binding 上游 401 → 仍是 401', x.st === 401 && x.L.upstream_status === 401 && clean(x), x.log);
+bind(() => new Response(JSON.stringify({ member: { email: 'stranger@example.com' } }), { status: 200 })); x = await run(pub); chk('Service binding 但不在名單 → 仍是 403', x.st === 403 && clean(x), x.log);
+delete env.EKO_ACCOUNT;
 console.log = L0; L0(`\n${n} 項，失敗 ${fail}｜結果：${fail ? '有失敗' : '全部通過'}`); process.exit(fail ? 1 : 0);

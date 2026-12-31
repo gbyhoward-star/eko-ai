@@ -126,8 +126,9 @@ export async function handle(req, env) {
       // 現有介面：EKO 金流服務 GET /v1/me（Authorization: Bearer <EKO 會員 token>）回 { member: { email }, entitlement }，與現行頁面查付費狀態同一個端點
       // 診斷（TEST-ONLY，待審查）：只在 Worker 日誌記錄上游狀態碼、Email 欄位是否存在、是否出現 Cloudflare 1042、錯誤類型；不回傳給瀏覽器，不記錄 token、Email 值或回應內容
       const cfFlags = (globalThis.Cloudflare && globalThis.Cloudflare.compatibilityFlags) || null;   // 執行環境實際生效的相容性旗標（不靠後台畫面判斷）
-      const D = { diag: 'diag-2', flag_strictly_public: cfFlags ? cfFlags.global_fetch_strictly_public === true : null, upstream_status: null, email_present: false, email_field: null, cf_1042: false, fetch_error: null };
-      let vj = null; try { const vr = await fetch(env.EKO_ACCOUNT_VERIFY_URL, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json' } }); D.upstream_status = vr.status;
+      const svc = env.EKO_ACCOUNT && typeof env.EKO_ACCOUNT.fetch === 'function' ? env.EKO_ACCOUNT : null;   // 有設 Service binding（EKO_ACCOUNT → eko-billing-test）就直接呼叫，不經公開網址，不需要 global_fetch_strictly_public；沒設則照原本方式
+      const D = { diag: 'diag-3', via: svc ? 'binding' : 'fetch', flag_strictly_public: cfFlags ? cfFlags.global_fetch_strictly_public === true : null, upstream_status: null, email_present: false, email_field: null, cf_1042: false, fetch_error: null };
+      let vj = null; try { const vq = { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json' } }, vr = svc ? await svc.fetch(env.EKO_ACCOUNT_VERIFY_URL, vq) : await fetch(env.EKO_ACCOUNT_VERIFY_URL, vq); D.upstream_status = vr.status;
         const t = await vr.text(); D.cf_1042 = /error code:\s*1042/i.test(t.slice(0, 300)); if (vr.ok) { try { vj = JSON.parse(t); } catch (_) { vj = null; } } } catch (e) { vj = null; D.fetch_error = (e && e.name) || 'Error'; }
       const email = String((vj && ((vj.member && vj.member.email) || vj.email)) || '').toLowerCase();
       D.email_present = !!email; D.email_field = !email ? null : vj.member && vj.member.email ? 'member.email' : 'email';
