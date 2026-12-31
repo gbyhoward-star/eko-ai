@@ -1,4 +1,4 @@
-name: EKO 會員登入失敗診斷（TEST-ONLY，不帶憑證、不部署、不寫 repo）
+name: EKO 會員登入 401 線上核對（TEST-ONLY，無效 token、不帶憑證、不部署、不寫 repo）
 on:
   push: { branches: [diag/case-engine] }
 permissions: { contents: read }
@@ -6,17 +6,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: 測試站、個案 Worker、會員服務（無憑證）
+      - name: 版本頁、驗收頁與 /auth/eko（無效 token，供即時日誌對時）
         run: |
-          A=https://eko-case-api.maggie-28f.workers.dev; P=https://eko-ai-test.pages.dev; B=https://eko-billing-test.maggie-28f.workers.dev; R=https://eko-rules-test.maggie-28f.workers.dev
-          a() { L="$1"; shift; curl -sS -m 30 -o /tmp/b -D /tmp/h "$@" || true; echo "$L | $(head -1 /tmp/h | tr -d '\r') | allow-origin=$(grep -i '^access-control-allow-origin:' /tmp/h | cut -d' ' -f2- | tr -d '\r') | allow-headers=$(grep -i '^access-control-allow-headers:' /tmp/h | cut -d' ' -f2- | tr -d '\r') | $(head -c 200 /tmp/b | tr '\n' ' ')"; }
-          a "Pages version.json" "$P/version.json"
-          curl -sS -m 60 "$P/%E5%95%8F%E5%8D%B7%E5%88%86%E6%AE%B5%E8%A9%95%E4%BC%B0_%E8%A9%A6%E7%94%A8" -o /tmp/p; echo "page sha256=$(sha256sum /tmp/p | cut -d' ' -f1)"; grep -oE "EKO_PAGE_VERSION = '[^']*'|EKO_CASE_API_URL = '[^']*'|const secLocked[^;]*;|const FULL[^;]*;" /tmp/p || true
-          curl -sSL -m 30 "$P/check" -o /tmp/c; echo "check sha256=$(sha256sum /tmp/c | cut -d' ' -f1)"
-          a "Worker GET /api/me" "$A/api/me"
-          a "Worker POST /auth/eko 無效 token" -H "Origin: $P" -H 'Content-Type: application/json' -d '{"token":"invalid-diag"}' "$A/auth/eko"
-          a "Worker POST /auth/eko 無 token" -H "Origin: $P" -H 'Content-Type: application/json' -d '{}' "$A/auth/eko"
-          a "會員服務 OPTIONS /v1/me（測試站來源）" -X OPTIONS -H "Origin: $P" -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: authorization' "$B/v1/me"
-          a "會員服務 GET /v1/me 無效 token（外部直連）" -H "Origin: $P" -H 'Authorization: Bearer invalid-diag' "$B/v1/me"
-          a "會員服務 GET /v1/me 無 Authorization" -H "Origin: $P" "$B/v1/me"
-          a "帳號服務 OPTIONS /v1/account/enter（測試站來源）" -X OPTIONS -H "Origin: $P" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' "$R/v1/account/enter"
+          A=https://eko-case-api.maggie-28f.workers.dev; P=https://eko-ai-test.pages.dev
+          echo "version.json: $(curl -sS -m 30 $P/version.json | tr -d '\n' | head -c 300)"
+          echo "check 頁: HTTP $(curl -sS -m 30 -o /tmp/c -w '%{http_code}' $P/check) 有會員核對按鈕=$(grep -c 'id=\"b0\"' /tmp/c)"
+          for i in 1 2; do T=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ); R=$(curl -sS -m 30 -H "Origin: $P" -H 'Content-Type: application/json' -d '{"token":"diag-invalid-token"}' -w ' HTTP %{http_code}' $A/auth/eko); echo "第 $i 次 POST /auth/eko（無效 token）送出時間 $T｜$R"; sleep 3; done
