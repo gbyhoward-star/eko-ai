@@ -124,9 +124,14 @@ export async function handle(req, env) {
       if (!env.EKO_ACCOUNT_VERIFY_URL) return J(h, { error: 'EKO 會員登入尚未開通（缺 EKO_ACCOUNT_VERIFY_URL）' }, 501);
       const b = await req.json().catch(() => null), tok = String((b && b.token) || ''); if (!tok || tok.length > 4096) return J(h, { error: '缺少 EKO 會員登入' }, 400);
       // 現有介面：EKO 金流服務 GET /v1/me（Authorization: Bearer <EKO 會員 token>）回 { member: { email }, entitlement }，與現行頁面查付費狀態同一個端點
-      let vj = null; try { const vr = await fetch(env.EKO_ACCOUNT_VERIFY_URL, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json' } }); vj = vr.ok ? await vr.json() : null; } catch (_) { vj = null; }
+      // 診斷（TEST-ONLY，待審查）：只記錄上游狀態碼、是否取得 Email、是否出現 Cloudflare 1042；不記錄 token、Email 值或回應內容
+      const D = { upstream_status: null, email_present: false, email_field: null, cf_1042: false, fetch_error: null };
+      let vj = null; try { const vr = await fetch(env.EKO_ACCOUNT_VERIFY_URL, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json' } }); D.upstream_status = vr.status;
+        const t = await vr.text(); D.cf_1042 = /error code:\s*1042/i.test(t.slice(0, 300)); if (vr.ok) { try { vj = JSON.parse(t); } catch (_) { vj = null; } } } catch (e) { vj = null; D.fetch_error = (e && e.name) || 'Error'; }
       const email = String((vj && ((vj.member && vj.member.email) || vj.email)) || '').toLowerCase();
-      if (!email) return J(h, { error: 'EKO 會員登入無效或已逾時，請重新登入' }, 401);
+      D.email_present = !!email; D.email_field = !email ? null : vj.member && vj.member.email ? 'member.email' : 'email';
+      console.log(JSON.stringify(Object.assign({ event: 'auth_eko_upstream', at: new Date().toISOString() }, D)));
+      if (!email) return J(h, { error: 'EKO 會員登入無效或已逾時，請重新登入', diag: D }, 401);
       if (!list(env.EKO_ALLOWED_EMAILS).map((x) => x.toLowerCase()).includes(email)) return J(h, { error: '此 EKO 帳號沒有測試權限' }, 403);
       const exp = Math.floor(Date.now() / 1000) + SESSION_TTL; return J(h, { session: await seal(env, { l: 'eko:' + email, exp, k: 'session' }), login: email, exp });
     }
