@@ -1,0 +1,97 @@
+執行：https://github.com/gbyhoward-star/eko-ai/actions/runs/52549619372（只送預檢與無效 token 的讀取，2026-12-29）
+##### Origin https://eko-ai-test.pages.dev
+  OPTIONS rules-test /v1/generate
+    HTTP/2 204 
+    vary: Origin
+  OPTIONS rules-test /v1/account/enter
+    HTTP/2 204 
+    vary: Origin
+  OPTIONS rules-test /v1/account/load
+    HTTP/2 204 
+    vary: Origin
+  OPTIONS rules-test /v1/account/save
+    HTTP/2 204 
+    vary: Origin
+  POST rules-test /v1/account/load（無效 token）
+    HTTP/2 401 
+    vary: Origin
+{"status":"no_session"}
+  OPTIONS billing-test /v1/me
+    HTTP/2 204 
+  GET billing-test /v1/me（無效 token）
+    HTTP/2 401 
+{"error":{"code":"unauthorized","message":"請先登入"}}
+##### Origin https://huhu911-hub.github.io
+  OPTIONS rules-test /v1/generate
+    HTTP/2 204 
+    access-control-allow-origin: https://huhu911-hub.github.io
+    vary: Origin
+    access-control-allow-headers: Content-Type
+    access-control-allow-methods: POST, OPTIONS
+    access-control-max-age: 86400
+  OPTIONS rules-test /v1/account/enter
+    HTTP/2 204 
+    access-control-allow-origin: https://huhu911-hub.github.io
+    vary: Origin
+    access-control-allow-headers: Content-Type
+    access-control-allow-methods: POST, OPTIONS
+    access-control-max-age: 86400
+  OPTIONS rules-test /v1/account/load
+    HTTP/2 204 
+    access-control-allow-origin: https://huhu911-hub.github.io
+    vary: Origin
+    access-control-allow-headers: Content-Type
+    access-control-allow-methods: POST, OPTIONS
+    access-control-max-age: 86400
+  OPTIONS rules-test /v1/account/save
+    HTTP/2 204 
+    access-control-allow-origin: https://huhu911-hub.github.io
+    vary: Origin
+    access-control-allow-headers: Content-Type
+    access-control-allow-methods: POST, OPTIONS
+    access-control-max-age: 86400
+  POST rules-test /v1/account/load（無效 token）
+    HTTP/2 401 
+    access-control-allow-origin: https://huhu911-hub.github.io
+    vary: Origin
+    access-control-allow-headers: Content-Type
+    access-control-allow-methods: POST, OPTIONS
+    access-control-max-age: 86400
+{"status":"no_session"}
+  OPTIONS billing-test /v1/me
+    HTTP/2 204 
+    access-control-allow-origin: https://huhu911-hub.github.io
+    vary: Origin
+    access-control-allow-headers: Content-Type, Authorization
+    access-control-allow-methods: GET, POST, OPTIONS
+    access-control-max-age: 86400
+  GET billing-test /v1/me（無效 token）
+    HTTP/2 401 
+    access-control-allow-origin: https://huhu911-hub.github.io
+    vary: Origin
+    access-control-allow-headers: Content-Type, Authorization
+    access-control-allow-methods: GET, POST, OPTIONS
+    access-control-max-age: 86400
+{"error":{"code":"unauthorized","message":"請先登入"}}
+##### Origin https://example.com
+  OPTIONS rules-test /v1/generate
+    HTTP/2 204 
+    vary: Origin
+  OPTIONS rules-test /v1/account/enter
+    HTTP/2 204 
+    vary: Origin
+  OPTIONS rules-test /v1/account/load
+    HTTP/2 204 
+    vary: Origin
+  OPTIONS rules-test /v1/account/save
+    HTTP/2 204 
+    vary: Origin
+  POST rules-test /v1/account/load（無效 token）
+    HTTP/2 401 
+    vary: Origin
+{"status":"no_session"}
+  OPTIONS billing-test /v1/me
+    HTTP/2 204 
+  GET billing-test /v1/me（無效 token）
+    HTTP/2 401 
+{"error":{"code":"unauthorized","message":"請先登入"}}

@@ -1,10 +1,21 @@
-# EKO 個案 API（TEST-ONLY）。secrets（不放在 repo）：DATA_TOKEN、SESSION_SECRET、GH_OAUTH_ID、GH_OAUTH_SECRET
+# EKO 個案 API（TEST-ONLY）。secrets（只在平台設定，不放在 repo）：DATA_TOKEN、SESSION_SECRET、EKO_ALLOWED_EMAILS；用 GitHub 登入時才另加 GH_OAUTH_ID、GH_OAUTH_SECRET
 name = "eko-case-api"
 main = "src/worker.mjs"
 compatibility_date = "2026-12-01"
+# 後端要向 eko-billing-test（同為 workers.dev）核對會員身分；部署在同一個帳號時，沒有這個旗標會被 Cloudflare 擋下（error 1042）
+compatibility_flags = ["global_fetch_strictly_public"]
 workers_dev = true
 
 [vars]
-ALLOWED_ORIGINS = "https://gbyhoward-star.github.io"
+# 明確列出的允許來源（完整比對，不含萬用字元與預覽子網域）；eko-ai-test.pages.dev＝綠色 EKO 測試入口（Howard 2026-12-29 核准）
+ALLOWED_ORIGINS = "https://gbyhoward-star.github.io,https://huhu911-hub.github.io,https://eko-ai-test.pages.dev"
 ALLOWED_LOGINS = "gbyhoward-star"
 DATA_REPO = "gbyhoward-star/eko-ai-data"
+# 沿用現行 EKO 會員登入：用 EKO 金流服務現有的 GET /v1/me（Bearer 會員 token → member.email）確認身分
+EKO_ACCOUNT_VERIFY_URL = "https://eko-billing-test.maggie-28f.workers.dev/v1/me"
+# 測試名單 EKO_ALLOWED_EMAILS（逗號分隔的 EKO 會員 Email）不寫在這裡：repo 是公開的，改用 secret 設定；沒設定＝沒有人能用
+
+# 診斷（TEST-ONLY）：保留 Worker 日誌，只有 Cloudflare 帳號成員看得到；/auth/eko 只寫一行 auth_eko_upstream（上游狀態碼、Email 欄位是否存在、1042、錯誤類型），不含 token 與 Email 值
+[observability]
+enabled = true
+head_sampling_rate = 1

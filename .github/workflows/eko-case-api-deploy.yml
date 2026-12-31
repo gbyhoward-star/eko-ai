@@ -2,7 +2,8 @@
 # 需要的 GitHub secrets（Settings → Secrets and variables → Actions，放在 environment「eko-case-api」）：
 #   CLOUDFLARE_API_TOKEN（Workers Scripts: Edit，只限一個帳號）、CLOUDFLARE_ACCOUNT_ID
 #   EKO_DATA_TOKEN（fine-grained，只限 gbyhoward-star/eko-ai-data，Contents 讀寫）
-#   EKO_GH_OAUTH_ID、EKO_GH_OAUTH_SECRET（GitHub OAuth App；callback：https://eko-case-api.<帳號子網域>.workers.dev/auth/callback）
+#   EKO_ALLOWED_EMAILS（EKO 測試會員 Email，逗號分隔）
+#   選填：EKO_GH_OAUTH_ID、EKO_GH_OAUTH_SECRET（只有 GitHub 登入才需要；callback：https://eko-case-api.<帳號子網域>.workers.dev/auth/callback）。用 EKO 會員登入時可省略
 #   EKO_SESSION_SECRET（隨機 32 字元以上）
 name: 部署 EKO 個案後端（TEST-ONLY）
 on: { workflow_dispatch: {} }
@@ -25,10 +26,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATA_TOKEN: ${{ secrets.EKO_DATA_TOKEN }}
           SESSION_SECRET: ${{ secrets.EKO_SESSION_SECRET }}
+          EKO_ALLOWED_EMAILS: ${{ secrets.EKO_ALLOWED_EMAILS }}
           GH_OAUTH_ID: ${{ secrets.EKO_GH_OAUTH_ID }}
           GH_OAUTH_SECRET: ${{ secrets.EKO_GH_OAUTH_SECRET }}
         run: |
-          for k in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATA_TOKEN SESSION_SECRET GH_OAUTH_ID GH_OAUTH_SECRET; do [ -n "${!k}" ] || { echo "缺少密鑰：$k"; exit 1; }; done
+          for k in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DATA_TOKEN SESSION_SECRET EKO_ALLOWED_EMAILS; do [ -n "${!k}" ] || { echo "缺少密鑰：$k"; exit 1; }; done
           [ ${#SESSION_SECRET} -ge 32 ] || { echo "EKO_SESSION_SECRET 至少 32 字元"; exit 1; }
           npx -y wrangler@4 deploy
-          for k in DATA_TOKEN SESSION_SECRET GH_OAUTH_ID GH_OAUTH_SECRET; do printf '%s' "${!k}" | npx -y wrangler@4 secret put "$k"; done
+          for k in DATA_TOKEN SESSION_SECRET EKO_ALLOWED_EMAILS GH_OAUTH_ID GH_OAUTH_SECRET; do [ -n "${!k}" ] || { echo "略過選填：$k"; continue; }; printf '%s' "${!k}" | npx -y wrangler@4 secret put "$k"; done

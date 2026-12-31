@@ -1,0 +1,39 @@
+【案例一】同一企業、兩則事件
+== 背景程序（基準）：EKO-C-20261229-2258-FD18 ｜答案版本 1 ｜基準 r1:ok ｜事件 — ｜通知 0｜個案 1 ；有更新 1
+== 背景程序（兩則事件重評）：EKO-C-20261229-2258-FD18 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SPEC_v1:done ｜通知 2｜個案 1 ；有更新 1
+  通過 兩則事件都完成重評：['EVT-CASE-SPEC_v1', 'EVT-CASE-SUB_v1']
+  通過 事件一的 6 筆回饋入帳：{'TG-ENT-1': 201, 'TG-SUB-1': 201, 'CS-SUB-1': 201, 'FB-SUB-1': 201, 'EV-SUB-1': 201, 'OC-SUB-1': 201}
+  通過 事件二的成果不能對照事件一專屬的目標 → 409：成果要對照這則事件的目標或企業共用目標：找不到目標 TG-SUB-1，請先登記目標
+  通過 目標範圍只接受 event／enterprise → 400
+  通過 事件二的證據入帳並排入重評
+  通過 事件二的成果可對照企業共用目標 → lastRound=met：{'id': 'OC-SPEC-1', 'field': 'goals.lastRound', 'value': 'met', 'why': '越高越好：實際 22%，目標 20% → 達成'}
+== 背景程序（兩則事件的回饋重評）：EKO-C-20261229-2258-FD18 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SPEC_v1:done,EVT-CASE-SUB_v1--fb-EV-SUB-1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done,EVT-CASE-SPEC_v1--fb-EV-SPEC-1:done,EVT-CASE-SPEC_v1--fb-OC-SPEC-1:done ｜通知 2｜個案 1 ；有更新 1
+  通過 四筆回饋重評完成：['EV-SPEC-1', 'EV-SUB-1', 'OC-SPEC-1', 'OC-SUB-1']
+  通過 事件一只送自己的判準 multi、lastRound=not_met：{'goals.lastRound': 'not_met', 'goals.target': '訂閱試辦轉換率 30%', 'goals.target_id': 'TG-SUB-1', 'goals.target_scope': 'event', 'criteria': ['multi']}
+  通過 事件二只有證據時：沒有帶入事件一的 lastRound、判準只有 persist：{'goals.lastRound': None, 'goals.target': '企業共用目標：兩年內新產品營收占比 20%', 'goals.target_id': 'TG-ENT-1', 'goals.target_scope': 'enterprise', 'criteria': ['persist']}
+  通過 事件二的成果重評：lastRound=met（自己的成果）、判準只有 persist：{'goals.lastRound': 'met', 'goals.target': '企業共用目標：兩年內新產品營收占比 20%', 'goals.target_id': 'TG-ENT-1', 'goals.target_scope': 'enterprise', 'criteria': ['persist']}
+  通過 事件二送出的目標是企業共用目標，且標示 scope=enterprise：{'goals.lastRound': 'met', 'goals.target': '企業共用目標：兩年內新產品營收占比 20%', 'goals.target_id': 'TG-ENT-1', 'goals.target_scope': 'enterprise', 'criteria': ['persist']}
+  通過 事件一送出自己的目標，標示 scope=event：{'goals.lastRound': 'not_met', 'goals.target': '訂閱試辦轉換率 30%', 'goals.target_id': 'TG-SUB-1', 'goals.target_scope': 'event', 'criteria': ['multi']}
+  通過 引擎實際收到：事件二的請求沒有 not_met、也沒有 multi：[(['revenue'], '', [['multi']]), (['revenue'], 'not_met', [['multi']]), (['new_product'], '', [['persist']]), (['new_product'], 'met', [['persist']])]
+  通過 事件二的 prev 是事件二自己的上一版建議：reeval-EVT-CASE-SPEC_v1--fb-EV-SPEC-1.json
+  通過 事件二的回訪報告不引用事件一的任何紀錄：['OC-SPEC-1']
+  通過 回訪報告明確寫出「企業共用目標」：['goals.target（TG-ENT-1，企業共用目標）', 'criteria=persist（EV-SPEC-1）', 'goals.lastRound=met（OC-SPEC-1）']
+  通過 GET 回饋依事件分開列出送入欄位，共用目標標示 shared
+【案例二】回饋已寫入、排程失敗
+== 背景程序（基準）：EKO-C-20261229-2258-FD18 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SPEC_v1:done,EVT-CASE-SUB_v1--fb-EV-SUB-1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done,EVT-CASE-SPEC_v1--fb-EV-SPEC-1:done,EVT-CASE-SPEC_v1--fb-OC-SPEC-1:done ｜通知 2｜EKO-C-20261229-2258-FED7 ｜答案版本 1 ｜基準 r1:ok ｜事件 — ｜通知 0｜個案 2 ；有更新 1
+== 背景程序（事件重評）：EKO-C-20261229-2258-FD18 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SPEC_v1:done,EVT-CASE-SUB_v1--fb-EV-SUB-1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done,EVT-CASE-SPEC_v1--fb-EV-SPEC-1:done,EVT-CASE-SPEC_v1--fb-OC-SPEC-1:done ｜通知 2｜EKO-C-20261229-2258-FED7 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done ｜通知 1｜個案 2 ；有更新 1
+  通過 第一次送出：回饋已寫入、排程失敗 → 502，說明請重送：(502, '回饋 OC-SUB-1 已入帳，但排入重評失敗；請重送同一筆（不會重複入帳）')
+  通過 當下：回饋 1 筆、重評請求 0 筆：[]
+== 背景程序（排程失敗時）：EKO-C-20261229-2258-FD18 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SPEC_v1:done,EVT-CASE-SUB_v1--fb-EV-SUB-1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done,EVT-CASE-SPEC_v1--fb-EV-SPEC-1:done,EVT-CASE-SPEC_v1--fb-OC-SPEC-1:done ｜通知 2｜EKO-C-20261229-2258-FED7 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done ｜通知 1｜個案 2 ；有更新 0
+  通過 沒有請求時不會憑空重評
+  通過 重送同一筆：不重複入帳、補排一次：({'id': 'OC-SUB-1', 'existing': True, 'requeued': True, 'queued_reeval': True, 'note': '同一筆回饋已入帳；上次沒有排入重評，已補排一次'}, ['1798556321512-FB-OC-SUB-1.json'])
+  通過 補排後再重送（尚未處理）：不再排程：['1798556321512-FB-OC-SUB-1.json']
+== 背景程序（補排後）：EKO-C-20261229-2258-FD18 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SPEC_v1:done,EVT-CASE-SUB_v1--fb-EV-SUB-1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done,EVT-CASE-SPEC_v1--fb-EV-SPEC-1:done,EVT-CASE-SPEC_v1--fb-OC-SPEC-1:done ｜通知 2｜EKO-C-20261229-2258-FED7 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done ｜通知 1｜個案 2 ；有更新 1
+  通過 補排的重評完成一次、引擎只多呼叫 1 次：1
+== 背景程序（完成後重送）：EKO-C-20261229-2258-FD18 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SPEC_v1:done,EVT-CASE-SUB_v1--fb-EV-SUB-1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done,EVT-CASE-SPEC_v1--fb-EV-SPEC-1:done,EVT-CASE-SPEC_v1--fb-OC-SPEC-1:done ｜通知 2｜EKO-C-20261229-2258-FED7 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done ｜通知 1｜個案 2 ；有更新 0
+  通過 重評完成後再重送：請求仍 1 筆、重評仍 1 次、引擎不再呼叫：(1, 1, 1)
+== 背景程序（較新的回饋先重評）：EKO-C-20261229-2258-FD18 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SPEC_v1:done,EVT-CASE-SUB_v1--fb-EV-SUB-1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done,EVT-CASE-SPEC_v1--fb-EV-SPEC-1:done,EVT-CASE-SPEC_v1--fb-OC-SPEC-1:done ｜通知 2｜EKO-C-20261229-2258-FED7 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done,EVT-CASE-SUB_v1--fb-OC-SUB-2:done ｜通知 1｜個案 2 ；有更新 1
+== 背景程序（舊回饋才補排）：EKO-C-20261229-2258-FD18 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SPEC_v1:done,EVT-CASE-SUB_v1--fb-EV-SUB-1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done,EVT-CASE-SPEC_v1--fb-EV-SPEC-1:done,EVT-CASE-SPEC_v1--fb-OC-SPEC-1:done ｜通知 2｜EKO-C-20261229-2258-FED7 ｜答案版本 1 ｜基準 r1:ok ｜事件 EVT-CASE-SUB_v1:done,EVT-CASE-SUB_v1--fb-OC-SUB-1:done,EVT-CASE-SUB_v1--fb-OC-SUB-2:done,EVT-CASE-SUB_v1--fb-EV-SUB-9:duplicate ｜通知 1｜個案 2 ；有更新 1
+  通過 較新的重評已包含這筆證據：補排後標為已涵蓋、不重複重評，最新建議不被舊資料蓋掉：OC-SUB-2
+
+25 項，失敗 0｜結果：全部通過

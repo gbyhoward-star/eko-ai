@@ -14,6 +14,18 @@
 
 頁面不持有任何憑證。登入用 GitHub OAuth（state 綁定發起登入的瀏覽器、回呼後失效、PKCE S256）；後端簽發約 2 小時的工作階段，只放在頁面記憶體；每次讀寫前核對個案擁有者。
 
+## 本輪（EKO 會員登入、綠色入口）只需要這些設定
+
+| 放哪裡 | 名稱 | 內容 |
+|---|---|---|
+| `eko-ai-data` → Variables | `EKO_CODE_REF` | 與 Worker 部署包同一個 commit 的完整 40 碼（見部署包 `VERSION.json`）。PR #4 的 `2dccf11…` 不認得回饋重評，會把請求永久標為 rejected，所以要在第一次回填**之前**換好 |
+| `eko-ai-data` → Actions 權限 | Workflow permissions | 不必改：workflow 已自行宣告 `contents: write`，維持預設唯讀即可 |
+| Worker secret | `DATA_TOKEN` | fine-grained token，只限 `eko-ai-data`，Contents 讀寫 |
+| Worker secret | `SESSION_SECRET` | 隨機 32 字元以上 |
+| Worker secret | `EKO_ALLOWED_EMAILS` | 兩個 EKO 測試會員 Email，逗號分隔 |
+
+GitHub OAuth（第 2 步）本輪可省略：`/auth/login` 會回 501，EKO 會員登入 `/auth/eko` 不受影響。`eko-case.yml` 已支援回饋重評，PR #4 到 PR #5 沒有改過，不必重放。
+
 ## 1. 私有資料 repo
 
 1. 建立 **私有** repo `gbyhoward-star/eko-ai-data`（含 README 初始化）。
@@ -22,7 +34,7 @@
    - 用 PR #4 合併到 `main` 後的 merge commit（GitHub PR 頁面「merged commit」）。workflow 只接受 40 碼 SHA，填分支名會停止。
 4. Settings → Actions → General → Workflow permissions：Read and write（背景處理要寫回結果）。
 
-## 2. GitHub OAuth App（登入用）
+## 2. GitHub OAuth App（選填；只有 GitHub 登入才需要）
 
 GitHub → Settings → Developer settings → OAuth Apps → New：
 
@@ -48,15 +60,16 @@ GitHub → Settings → Developer settings → Fine-grained tokens → Generate�
 | `CLOUDFLARE_API_TOKEN` | Cloudflare API token，權限 Account → Workers Scripts: Edit，只限該帳號 |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
 | `EKO_DATA_TOKEN` | 第 3 步的 fine-grained token |
-| `EKO_GH_OAUTH_ID`／`EKO_GH_OAUTH_SECRET` | 第 2 步的 Client ID／secret |
+| `EKO_ALLOWED_EMAILS` | EKO 測試會員 Email，逗號分隔 |
+| `EKO_GH_OAUTH_ID`／`EKO_GH_OAUTH_SECRET` | 選填：第 2 步的 Client ID／secret |
 | `EKO_SESSION_SECRET` | 隨機 32 字元以上（例如 `openssl rand -base64 48`） |
 
 然後 Actions →「部署 EKO 個案後端（TEST-ONLY）」→ Run workflow（從 PR #4 合併後的 `main`）。
 密鑰只經環境變數傳給 wrangler，不出現在指令或紀錄；缺任何一項會在部署前停止。
 
-> 若公司 Cloudflare 帳號不開 API token 給 GitHub，也可由管理者在本機 `backend/case-api` 執行 `npx wrangler deploy`，再用 `npx wrangler secret put DATA_TOKEN`（以及 `SESSION_SECRET`、`GH_OAUTH_ID`、`GH_OAUTH_SECRET`）。
+> 若公司 Cloudflare 帳號不開 API token 給 GitHub，也可由管理者在本機 `backend/case-api` 執行 `npx wrangler deploy`，再用 `npx wrangler secret put DATA_TOKEN`（以及 `SESSION_SECRET`、`EKO_ALLOWED_EMAILS`）。
 
-`wrangler.toml` 已設定：`ALLOWED_ORIGINS = https://gbyhoward-star.github.io`、`ALLOWED_LOGINS = gbyhoward-star`、`DATA_REPO = gbyhoward-star/eko-ai-data`。要加測試帳號，改 `ALLOWED_LOGINS`（逗號分隔）。
+`wrangler.toml` 已設定：`ALLOWED_ORIGINS = https://gbyhoward-star.github.io, https://huhu911-hub.github.io, https://eko-ai-test.pages.dev`（完整比對，不接受預覽子網域）、`ALLOWED_LOGINS = gbyhoward-star`、`DATA_REPO = gbyhoward-star/eko-ai-data`。EKO 測試會員用 secret `EKO_ALLOWED_EMAILS` 設定；`ALLOWED_LOGINS` 只管 GitHub 登入。
 
 ## 5. 接上首頁（Worker 部署完成後才做）
 

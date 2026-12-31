@@ -1,0 +1,12 @@
+Worker 執行環境模擬（wrangler dev／workerd，本機；會員服務為本機模擬，不是 Maggie 的服務；TEST-ONLY）
+瀏覽器收到的回應（session 已遮蔽）：
+1042 → HTTP 401 {"error":"EKO 會員登入無效或已逾時，請重新登入"}
+上游 401 → HTTP 401 {"error":"EKO 會員登入無效或已逾時，請重新登入"}
+名單外 → HTTP 403 {"error":"此 EKO 帳號沒有測試權限"}
+名單內 → HTTP 200（發工作階段）
+
+Worker 日誌（只有帳號成員看得到）：
+{"event":"auth_eko_upstream","at":"2026-12-31T11:32:22.514Z","upstream_status":404,"email_present":false,"email_field":null,"cf_1042":true,"fetch_error":null,"result":401}
+{"event":"auth_eko_upstream","at":"2026-12-31T11:32:22.543Z","upstream_status":401,"email_present":false,"email_field":null,"cf_1042":false,"fetch_error":null,"result":401}
+{"event":"auth_eko_upstream","at":"2026-12-31T11:32:22.567Z","upstream_status":200,"email_present":true,"email_field":"member.email","cf_1042":false,"fetch_error":null,"result":403}
+{"event":"auth_eko_upstream","at":"2026-12-31T11:32:22.588Z","upstream_status":200,"email_present":true,"email_field":"member.email","cf_1042":false,"fetch_error":null,"result":200}

@@ -6,7 +6,7 @@
 // 寫：cases/<個案>/state.json（摘要）、cases/<個案>/baseline-r<版>.json（完整基準回應，重評用）、control/KANGHE-baseline.json
 // 程式碼與事件範本來自公開 repo（CODE_DIR）；個案資料只在私有資料 repo（DATA_DIR）。
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { createRequire } from 'node:module';
-const req = createRequire(import.meta.url), P = req('./eko-proc.cjs'), K = req('../case-core.js');
+const req = createRequire(import.meta.url), P = req('./eko-proc.cjs'), K = req('../case-core.js'), FB = req('../feedback-core.js');
 const CODE = new URL('..', import.meta.url).pathname, DATA = path.resolve(process.env.DATA_DIR || '.');
 const API = (process.env.EKO_API || 'https://eko-rules-test.maggie-28f.workers.dev').replace(/\/$/, '');
 const MAX_TRIES = Number(process.env.EKO_MAX_TRIES || 24);
@@ -32,7 +32,7 @@ async function gen(intake, prev) {
   return { j, meta: { api: API, at: now(), status: r.status, request_sha256: sha(body), response_sha256: sha(t), engine_version: K.adapt(j, hv).version, version_source: K.adapt(j, hv).src.version, schema: (j.ledger || {}).schema || null, mock: !!j.MOCK } };
 }
 const label = (m) => (m.mock ? '模擬引擎（本機驗收，不是 EKO 規則）' : 'EKO 測試引擎 ' + m.api.replace('https://', '')) + '，' + m.at;
-const summ = (j) => { const a = K.adapt(j); return { direction: a.direction, decision: a.decision, basis: a.basis, needs: a.needs, actions: a.engine_action, version: a.version, src: a.src, sample: a.sample, bridge_version: a.bridge_version, bridge_commit: a.bridge_commit }; };
+const summ = (j) => { const a = K.adapt(j); return { direction: a.direction, decision: a.decision, basis: a.basis, needs: a.needs, actions: a.engine_action, version: a.version, src: a.src, sample: a.sample, bridge_version: a.bridge_version, bridge_commit: a.bridge_commit, inputs_hash: (j.ledger || {}).inputs_hash || null }; };
 
 // 對照企業（康和，虛構）：基準快取一次
 const KF = FX.firms.find((f) => f.id === 'KANGHE');
@@ -41,12 +41,47 @@ async function controlBase() {
   const b = await gen(KF.engine_request.intake, null); const o = { at: now(), meta: b.meta, summary: summ(b.j), response: b.j }; wr(f, o); return o;
 }
 
+// 回饋重評：同一個案、同一事件版本的重評輸入（答案＋事件訊號），加上已確認可用的回饋欄位；prev＝上一版建議（事件重評或上一次回饋重評）
+const readLedger = (dir) => { const d = path.join(dir, 'feedback'); return ok(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.json')).map((f) => rd(path.join(d, f))).sort((a, b) => a.seq - b.seq) : []; };
+async function feedbackReeval(id, dir, st, rf, Q, log) {
+  const k = Q.event_key + '--fb-' + Q.feedback_id;
+  if (st.processed[k]) { st.requests[rf] = { status: 'duplicate', at: now(), event_key: k, note: '同一筆回饋已重評過，不重複' }; return; }
+  const base = path.join(dir, 'reeval-' + Q.event_key + '.json'); if (!ok(base)) { st.requests[rf] = { status: 'rejected', at: now(), event_key: k, note: '找不到事件重評的輸入（' + Q.event_key + '）' }; return; }
+  const E = rd(base), ledger = readLedger(dir), seqOf = (x) => (ledger.find((y) => y.id === x) || {}).seq || 0, fus = st.followups.filter((x) => x.event_key === Q.event_key);
+  // 補排較晚時：較新的回饋重評已包含這一筆，不再用較舊的資料重評一次（避免蓋掉最新建議）
+  const newer = fus.find((x) => seqOf(x.feedback_id) > seqOf(Q.feedback_id));
+  if (newer) { st.processed[k] = { at: now(), request: rf, covered_by: newer.feedback_id }; delete st.pending[k]; st.requests[rf] = { status: 'duplicate', at: now(), event_key: k, note: '回饋重評 ' + newer.feedback_id + ' 已包含這一筆，不重複重評' }; log('feedback', k + '：' + st.requests[rf].note, Q.event_key); return; }
+  const F = FB.engineFields(ledger, Q.event_key, Q.feedback_id);   // 只採用這則事件的證據與成果，加上企業共用目標
+  const prevFile = fus.length ? path.join(dir, fus[fus.length - 1].file) : base, prev = rd(prevFile).response;
+  const it = JSON.parse(JSON.stringify(E.intake)); it.goals = it.goals || {};
+  if (F['goals.lastRound']) it.goals.lastRound = F['goals.lastRound'];
+  if (F['goals.target']) it.goals.target = F['goals.target'];
+  const T0 = TPL.find((t) => t.id === Q.event_key.replace(/_v\d+$/, '')), sk = T0 && it.signals && it.signals[T0.eko_signal.key] ? T0.eko_signal.key : null;
+  const sig0 = sk ? [].concat(it.signals[sk].criteria || []) : [];
+  if (sk && F.criteria.length) it.signals[sk].criteria = sig0.concat(F.criteria.filter((c) => !sig0.includes(c)));
+  const sent = { 'goals.lastRound': it.goals.lastRound || null, 'goals.target': F['goals.target'] || null, 'goals.target_id': F['goals.target_id'], 'goals.target_scope': F['goals.target_scope'], criteria: sk ? it.signals[sk].criteria : [] };
+  try {
+    const a = await gen(it, prev), file = 'reeval-' + k + '.json', d = K.diffOf(a.j) || {}, sm = summ(a.j);
+    wr(path.join(dir, file), { case_id: id, event_key: Q.event_key, feedback_id: Q.feedback_id, prev_file: path.basename(prevFile), at: a.meta.at, meta: a.meta, engine_fields_sent: sent, intake: it, response: a.j });
+    const notes = ((a.j.report || {}).sw || {}).notes || [], reasons = (d.reasons || []).map((r) => (typeof r === 'string' ? r : r.text));
+    const eng = { direction: sm.direction, conclusion: d.conclusion || null, changed: typeof d.changed === 'boolean' ? d.changed : !!d.strategyChanged, reasons, notes, label: label(a.meta) };
+    const fu = { key: k, event_key: Q.event_key, feedback_id: Q.feedback_id, at: now(), file, prev_file: path.basename(prevFile), engine_fields_sent: sent, excluded: F.excluded, engine: eng, report: FB.followup(ledger.filter((x) => x.seq <= (ledger.find((y) => y.id === Q.feedback_id) || {}).seq), eng, sig0, Q.event_key) };
+    st.followups.push(fu); st.processed[k] = { at: now(), request: rf }; delete st.pending[k];
+    st.requests[rf] = { status: 'done', at: now(), event_key: k, note: '回饋重評完成：' + (eng.conclusion || eng.direction) };
+    log('feedback', k + '：以回饋重評（送入 ' + JSON.stringify(sent) + '）→ ' + (eng.conclusion || eng.direction), Q.event_key);
+  } catch (e) {
+    if (e.transient) { const p = st.pending[k] = st.pending[k] || { tries: 0, first_at: now() }; p.tries++; p.last_error = e.message; st.requests[rf] = { status: p.tries < MAX_TRIES ? 'retry' : 'rejected', at: now(), event_key: k, note: e.message }; }
+    else st.requests[rf] = { status: 'rejected', at: now(), event_key: k, note: '引擎拒絕：' + e.message };
+    log('feedback', k + '：回饋重評失敗（' + e.message + '）', Q.event_key);
+  }
+}
+
 const cases = ok(path.join(DATA, 'cases')) ? fs.readdirSync(path.join(DATA, 'cases')).filter((d) => /^EKO-C-[0-9A-Za-z-]+$/.test(d)) : [];
 let touched = 0;
 for (const id of cases) {
   const dir = path.join(DATA, 'cases', id), SF = path.join(dir, 'state.json');
   let st; try { st = ok(SF) ? rd(SF) : {}; } catch (e) { console.error(id + '：state.json 損壞，略過此個案（不覆寫）'); continue; }
-  st = Object.assign({ case_id: id, baselines: {}, requests: {}, processed: {}, reevals: [], notices: [], control: {}, pending: {}, logs: [] }, st);
+  st = Object.assign({ case_id: id, baselines: {}, requests: {}, processed: {}, reevals: [], notices: [], control: {}, pending: {}, followups: [], logs: [] }, st);
   const log = (step, text, ev) => st.logs.unshift({ at: now(), step, event: ev || null, text, by });
   const before = JSON.stringify(st);
   const revs = ok(path.join(dir, 'answers')) ? fs.readdirSync(path.join(dir, 'answers')).map((f) => (f.match(/^r(\d+)\.json$/) || [])[1]).filter(Boolean).map(Number).sort((a, b) => a - b) : [];
@@ -57,7 +92,7 @@ for (const id of cases) {
     try {
       const b = await gen(A.intake, null), file = 'baseline-r' + rev + '.json';
       wr(path.join(dir, file), { case_id: id, rev, at: b.meta.at, meta: b.meta, response: b.j });
-      st.baselines[rev] = { rev, status: 'ok', at: b.meta.at, submitted_at: A.submitted_at, answers_sha256: sha(JSON.stringify(A.intake)), file, engine: b.meta, label: label(b.meta), summary: summ(b.j) };
+      st.baselines[rev] = { rev, status: 'ok', at: b.meta.at, submitted_at: A.submitted_at, source: A.source || null, page: A.page || null, answers_sha256: sha(JSON.stringify(A.intake)), file, engine: b.meta, label: label(b.meta), summary: summ(b.j) };
       log('baseline', '第 ' + rev + ' 版答案 → 基準報告完成（' + label(b.meta) + '）');
     } catch (e) {
       const p = (B && B.tries) || 0;
@@ -70,6 +105,7 @@ for (const id of cases) {
   for (const rf of rq) {
     const R0 = st.requests[rf]; if (R0 && ['done', 'duplicate', 'rejected'].includes(R0.status)) continue;
     let Q; try { Q = rd(path.join(dir, 'requests', rf)); } catch (e) { st.requests[rf] = { status: 'rejected', at: now(), note: '請求檔格式錯誤' }; continue; }
+    if (Q.type === 'feedback') { await feedbackReeval(id, dir, st, rf, Q, log); continue; }
     const T = TPL.find((t) => t.id === Q.event_id), ver = Number(Q.version);
     if (!T || !(ver >= 1)) { st.requests[rf] = { status: 'rejected', at: now(), note: '不是受控事件範本或版本無效：' + Q.event_id + ' v' + Q.version }; log('request', st.requests[rf].note); continue; }
     const ev = Object.assign(JSON.parse(JSON.stringify(T)), { version: ver }), k = P.key(ev);
@@ -84,7 +120,7 @@ for (const id of cases) {
       if (bad.length) engErr = '事件訊號的結構性判準含引擎未定義的值（' + bad.join('、') + '）';
       else {
         const it = JSON.parse(JSON.stringify(A.intake)); it.signals = it.signals || {}; it.signals[ev.eko_signal.key] = Object.assign({}, ev.eko_signal.value);
-        try { const a = await gen(it, base.response); eng = { meta: a.meta, summary: summ(a.j), diff: K.diffOf(a.j) }; runs[rv0.id] = { before_dir: B.summary.direction, after_dir: eng.summary.direction, reasons: (eng.diff && eng.diff.reasons) || [], meta: { label: label(a.meta), ...a.meta } }; delete st.pending[k]; }
+        try { const a = await gen(it, base.response); eng = { meta: a.meta, summary: summ(a.j), diff: K.diffOf(a.j) }; wr(path.join(dir, 'reeval-' + k + '.json'), { case_id: id, event_key: k, baseline_rev: rev, at: a.meta.at, meta: a.meta, intake: it, response: a.j }); runs[rv0.id] = { before_dir: B.summary.direction, after_dir: eng.summary.direction, reasons: (eng.diff && eng.diff.reasons) || [], meta: { label: label(a.meta), ...a.meta } }; delete st.pending[k]; }
         catch (e) { if (e.transient) { const p = st.pending[k] = st.pending[k] || { tries: 0, first_at: now() }; p.tries++; p.last_at = now(); p.last_error = e.message; if (p.tries < MAX_TRIES) retry = true; else { p.status = 'stopped'; p.stop_reason = '重試 ' + p.tries + ' 次仍失敗'; engErr = e.message; } } else engErr = e.message; }
       }
     }

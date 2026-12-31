@@ -3,6 +3,7 @@
 // 登入：GitHub OAuth（只允許 ALLOWED_LOGINS）→ 後端簽發 2 小時的工作階段（HMAC），頁面只放在記憶體。
 // 資料：私有 repo（DATA_REPO）經 GitHub contents API，憑證 DATA_TOKEN 只在後端。個案擁有者＝建立者，其他人一律 403。
 import CORE from '../../../case-core.js';
+import FB from '../../../feedback-core.js';
 import TPLF from '../../../data/event-templates.json' with { type: 'json' };
 const TPL = TPLF.templates, SESSION_TTL = 2 * 3600, ID_RE = /^EKO-C-[0-9A-Za-z-]{6,40}$/;
 const te = new TextEncoder(), td = new TextDecoder();
@@ -52,15 +53,49 @@ function cleanSt(st) {   // 只收問卷欄位；引擎輸入由後端用 case-c
   for (const k of ['kwh', 'self', 'ppa', 'rec', 'recFrom']) o.power[k] = String((s.power || {})[k] || '').slice(0, 40);
   return o;
 }
+function cleanIntake(it) {   // 現行 EKO 頁面送出的引擎輸入（pwEngine 後）：只做大小、型別與欄位檢查，不改內容（與頁面報告同一份輸入）
+  if (!it || typeof it !== 'object' || Array.isArray(it)) return null; const t = JSON.stringify(it); if (t.length > 300000) return null;
+  const o = JSON.parse(t); delete o.eko_alerts; delete o.eko_case; delete o.contact; delete o.consent;
+  if (!o.profile || typeof o.profile !== 'object' || !o.answers || typeof o.answers !== 'object') return null; return o;
+}
+const pageMeta = (p) => p && typeof p === 'object' ? { at: String(p.at || '').slice(0, 40), inputs_hash: String(p.inputs_hash || '').slice(0, 128), direction: String(p.direction || '').slice(0, 120), version: String(p.version || '').slice(0, 40) } : null;
+async function answerDoc(body, id, rev, me) {
+  const at = new Date().toISOString();
+  if (body && body.intake) { const it = cleanIntake(body.intake); if (!it) return { err: '引擎輸入格式不符' }; const miss = []; if (!it.profile.name) miss.push('公司名稱'); if (!it.profile.industry) miss.push('產業'); if (miss.length) return { err: '還需要：' + miss.join('、') };
+    return { name: it.profile.name, doc: { case_id: id, rev, submitted_at: at, by: me, source: 'eko-page', st: null, intake: it, page: pageMeta(body.page), note: '虛構測試資料（TEST-ONLY）' } }; }
+  const st = cleanSt(body && body.st), miss = validSt(st); if (miss.length) return { err: '還需要：' + miss.join('、') };
+  return { name: st.profile.name, doc: { case_id: id, rev, submitted_at: at, by: me, source: 'eko-ai-test', st, intake: CORE.intakeOf(st), note: '虛構測試資料（TEST-ONLY）' } };
+}
 function validSt(o) { const miss = []; if (!o.profile.name) miss.push('公司名稱'); if (!o.profile.industry) miss.push('產業'); if (!o.profile.focus) miss.push('主要競爭方式'); if (!o.goals.ipPrimary) miss.push('最優先的創新成果'); return miss; }
+
+async function ledgerOf(R, id) {   // 同一個案的回饋紀錄，依入帳順序
+  const fs = (await R.list('cases/' + id + '/feedback')).filter((f) => f.name.endsWith('.json'));
+  const L = (await Promise.all(fs.map((f) => R.read('cases/' + id + '/feedback/' + f.name)))).filter(Boolean);
+  return L.sort((a, b) => (a.seq - b.seq) || String(a.recorded_at).localeCompare(String(b.recorded_at)));
+}
+
+const fieldsByEvent = (ledger, state) => Object.fromEntries([...new Set((state.reevals || []).map((x) => (x.event && x.event.key ? x.event.key : x.event)).concat(ledger.map((x) => x.event_key)))].map((k) => [k, FB.engineFields(ledger, k)]));
+// 回饋入帳後的重評排程：可判定 lastRound 的成果、或核對通過的判準證據才排。檔名由入帳時間與回饋編號決定，同一筆只會有一個請求；
+// 已有請求（不論處理狀態）就不再排，所以重送可以補排遺漏的一次，但不會重複重評。
+async function enqueueFeedback(R, id, rec, ledger) {
+  const ef = FB.engineFields(ledger, rec.event_key, rec.id), use = ef.used.find((u) => u.id === rec.id) || null, excluded = ef.excluded.find((x) => x.id === rec.id) || null;
+  if (!use || !['outcome', 'evidence'].includes(rec.kind)) return { use, excluded, needed: false, created: false };
+  const same = (n) => n.replace(/^\d+-FB-/, '') === rec.id + '.json' && /^\d+-FB-/.test(n);
+  if ((await R.list('cases/' + id + '/requests')).some((f) => same(f.name))) return { use, excluded, needed: true, created: false };
+  try { await R.create('cases/' + id + '/requests/' + Date.parse(rec.recorded_at) + '-FB-' + rec.id + '.json', { case_id: id, type: 'feedback', feedback_id: rec.id, event_key: rec.event_key, submitted_at: rec.recorded_at, queued_at: new Date().toISOString(), by: rec.by }, id + '：回饋 ' + rec.id + ' 排入重評'); }
+  catch (e) { if (e.code === 409) return { use, excluded, needed: true, created: false }; throw Object.assign(new Error('回饋 ' + rec.id + ' 已入帳，但排入重評失敗；請重送同一筆（不會重複入帳）'), { queue: true }); }
+  return { use, excluded, needed: true, created: true };
+}
 
 export async function handle(req, env) {
   const u = new URL(req.url), h = cors(env, req), R = repo(env);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
+  if (!env.SESSION_SECRET) return J(h, { error: '後端尚未設定完成（缺 SESSION_SECRET）' }, 503);
   try {
     // ---- 登入（GitHub OAuth）----
     if (u.pathname === '/auth/login') {
       const ret = u.searchParams.get('return') || ''; if (!allowedReturn(env, ret)) return J(h, { error: '不允許的返回網址' }, 400);
+      if (!env.GH_OAUTH_ID || !env.GH_OAUTH_SECRET) return J(h, { error: 'GitHub 登入未開通；請用 EKO 會員登入' }, 501);
       // state 綁定發起登入的瀏覽器：隨機 nonce 與 PKCE verifier 只放在後端網域的 HttpOnly cookie；state 只帶 nonce 的雜湊
       const nonce = rnd(), verifier = rnd() + rnd(), exp = Math.floor(Date.now() / 1000) + 600;
       const state = await seal(env, { r: ret, exp, k: 'state', nh: await sha256u(nonce) });
@@ -84,46 +119,99 @@ export async function handle(req, env) {
       else back.hash = 's=' + (await seal(env, { l: login, exp: Math.floor(Date.now() / 1000) + SESSION_TTL, k: 'session' }));
       return new Response(null, { status: 302, headers: { location: back.toString(), 'cache-control': 'no-store', 'set-cookie': clear } });
     }
+    if (u.pathname === '/auth/eko' && req.method === 'POST') {
+      // 沿用現行 EKO 會員登入：頁面送來 EKO 會員 token，後端向 EKO 金流服務 /v1/me 確認身分（EKO_ACCOUNT_VERIFY_URL），通過才發本後端的短期工作階段
+      if (!env.EKO_ACCOUNT_VERIFY_URL) return J(h, { error: 'EKO 會員登入尚未開通（缺 EKO_ACCOUNT_VERIFY_URL）' }, 501);
+      const b = await req.json().catch(() => null), tok = String((b && b.token) || ''); if (!tok || tok.length > 4096) return J(h, { error: '缺少 EKO 會員登入' }, 400);
+      // 現有介面：EKO 金流服務 GET /v1/me（Authorization: Bearer <EKO 會員 token>）回 { member: { email }, entitlement }，與現行頁面查付費狀態同一個端點
+      // 診斷（TEST-ONLY，待審查）：只在 Worker 日誌記錄上游狀態碼、Email 欄位是否存在、是否出現 Cloudflare 1042、錯誤類型；不回傳給瀏覽器，不記錄 token、Email 值或回應內容
+      const cfFlags = (globalThis.Cloudflare && globalThis.Cloudflare.compatibilityFlags) || null;   // 執行環境實際生效的相容性旗標（不靠後台畫面判斷）
+      const svc = env.EKO_ACCOUNT && typeof env.EKO_ACCOUNT.fetch === 'function' ? env.EKO_ACCOUNT : null;   // 有設 Service binding（EKO_ACCOUNT → eko-billing-test）就直接呼叫，不經公開網址，不需要 global_fetch_strictly_public；沒設則照原本方式
+      const D = { diag: 'diag-3', via: svc ? 'binding' : 'fetch', flag_strictly_public: cfFlags ? cfFlags.global_fetch_strictly_public === true : null, upstream_status: null, email_present: false, email_field: null, cf_1042: false, fetch_error: null };
+      let vj = null; try { const vq = { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json' } }, vr = svc ? await svc.fetch(env.EKO_ACCOUNT_VERIFY_URL, vq) : await fetch(env.EKO_ACCOUNT_VERIFY_URL, vq); D.upstream_status = vr.status;
+        const t = await vr.text(); D.cf_1042 = /error code:\s*1042/i.test(t.slice(0, 300)); if (vr.ok) { try { vj = JSON.parse(t); } catch (_) { vj = null; } } } catch (e) { vj = null; D.fetch_error = (e && e.name) || 'Error'; }
+      const email = String((vj && ((vj.member && vj.member.email) || vj.email)) || '').toLowerCase();
+      D.email_present = !!email; D.email_field = !email ? null : vj.member && vj.member.email ? 'member.email' : 'email';
+      const allowed = !!email && list(env.EKO_ALLOWED_EMAILS).map((x) => x.toLowerCase()).includes(email);
+      console.log(JSON.stringify(Object.assign({ event: 'auth_eko_upstream', at: new Date().toISOString() }, D, { result: !email ? 401 : allowed ? 200 : 403 })));   // 只寫進 Worker 日誌（帳號成員才看得到），不回傳給瀏覽器
+      if (!email) return J(h, { error: 'EKO 會員登入無效或已逾時，請重新登入' }, 401);
+      if (!list(env.EKO_ALLOWED_EMAILS).map((x) => x.toLowerCase()).includes(email)) return J(h, { error: '此 EKO 帳號沒有測試權限' }, 403);
+      const exp = Math.floor(Date.now() / 1000) + SESSION_TTL; return J(h, { session: await seal(env, { l: 'eko:' + email, exp, k: 'session' }), login: email, exp });
+    }
     if (!u.pathname.startsWith('/api/')) return J(h, { error: 'not found' }, 404);
     const ses = await open(env, (req.headers.get('authorization') || '').replace(/^Bearer /, ''));
     if (!ses || ses.k !== 'session') return J(h, { error: '尚未登入或工作階段已逾時' }, 401);
     const me = ses.l, body = req.method === 'POST' ? await req.json().catch(() => null) : null;
     if (u.pathname === '/api/me') return J(h, { login: me, exp: ses.exp });
+    if (u.pathname === '/api/templates') return J(h, { templates: TPL.map((t) => ({ id: t.id, title: t.title, summary: t.summary, scope: t.scope, evidence_status: t.evidence_status, source: t.source })) });
     if (u.pathname === '/api/cases' && req.method === 'GET') {
       const ds = (await R.list('cases')).filter((x) => x.type === 'dir' && ID_RE.test(x.name)).map((x) => x.name).sort().reverse().slice(0, 40), mine = [];
       for (const id of ds) { const o = await R.read('cases/' + id + '/owner.json'); if (o && o.owner === me) mine.push({ id, created_at: o.created_at, name: o.name }); if (mine.length >= 12) break; }
       return J(h, { cases: mine });
     }
     if (u.pathname === '/api/cases' && req.method === 'POST') {
-      const st = cleanSt(body && body.st), miss = validSt(st); if (miss.length) return J(h, { error: '還需要：' + miss.join('、') }, 400);
-      const id = newId(), at = new Date().toISOString();
-      await R.create('cases/' + id + '/owner.json', { case_id: id, owner: me, created_at: at, name: st.profile.name }, id + '：建立個案');
-      await R.create('cases/' + id + '/answers/r1.json', { case_id: id, rev: 1, submitted_at: at, by: me, st, intake: CORE.intakeOf(st), note: '虛構測試資料（TEST-ONLY）' }, id + '：第 1 版答案');
+      const idem = String((body && body.idem) || '').slice(0, 80);
+      if (idem) {   // 同一版重試：已建立過就回傳同一個個案（不重複建立基準）
+        const ds = (await R.list('cases')).filter((x) => x.type === 'dir' && ID_RE.test(x.name)).map((x) => x.name).sort().reverse().slice(0, 40);
+        for (const d of ds) { const o = await R.read('cases/' + d + '/owner.json'); if (o && o.owner === me && o.idem === idem) return J(h, { id: d, rev: 1, existing: true }, 200); } }
+      const id = newId(), A = await answerDoc(body, id, 1, me); if (A.err) return J(h, { error: A.err }, 400); A.doc.idem = idem || null;
+      await R.create('cases/' + id + '/owner.json', { case_id: id, owner: me, created_at: A.doc.submitted_at, name: A.name, idem: idem || null }, id + '：建立個案');
+      await R.create('cases/' + id + '/answers/r1.json', A.doc, id + '：第 1 版答案');
       return J(h, { id, rev: 1 }, 201);
     }
-    const m = u.pathname.match(/^\/api\/cases\/([^/]+)(\/answers|\/events|\/baseline\/(\d+))?$/); if (!m || !ID_RE.test(m[1])) return J(h, { error: 'not found' }, 404);
+    const m = u.pathname.match(/^\/api\/cases\/([^/]+)(\/answers|\/events|\/feedback|\/baseline\/(\d+)|\/reeval\/([A-Za-z0-9_#:-]{3,100}))?$/); if (!m || !ID_RE.test(m[1])) return J(h, { error: 'not found' }, 404);
     const id = m[1], own = await R.read('cases/' + id + '/owner.json');
     if (!own) return J(h, { error: '找不到個案' }, 404); if (own.owner !== me) return J(h, { error: '沒有這個個案的權限' }, 403);
     if (!m[2] && req.method === 'GET') {
       const [state, ans, rqs] = await Promise.all([R.read('cases/' + id + '/state.json'), R.list('cases/' + id + '/answers'), R.list('cases/' + id + '/requests')]);
       const revs = revsOf(ans), last = revs.length ? await R.read('cases/' + id + '/answers/r' + revs[revs.length - 1] + '.json') : null;
-      return J(h, { id, owner: own.owner, state: state || {}, revs, last, reqFiles: rqs.map((f) => f.name).filter((n) => n.endsWith('.json')).sort(), at: new Date().toISOString() });
+      const ledger = await ledgerOf(R, id);
+      return J(h, { id, owner: own.owner, state: state || {}, revs, last, reqFiles: rqs.map((f) => f.name).filter((n) => n.endsWith('.json')).sort(), feedback: ledger, engine_fields_by_event: fieldsByEvent(ledger, state || {}), at: new Date().toISOString() });
     }
+    if (m[2] === '/feedback' && req.method === 'GET') {
+      const [state, ledger] = await Promise.all([R.read('cases/' + id + '/state.json'), ledgerOf(R, id)]), fu = ((state || {}).followups || []);
+      return J(h, { id, feedback: ledger, engine_fields_by_event: fieldsByEvent(ledger, state || {}), followups: fu, latest: fu.length ? fu[fu.length - 1] : null });
+    }
+    if (m[2] === '/feedback' && req.method === 'POST') {
+      // 回饋追加到同一個案：綁定事件版本與當時的建議版本；同一編號重送不重複入帳；只有成果（可判定 lastRound）或核對通過的判準證據才排入重評
+      const c = FB.clean(body); if (c.error) return J(h, { error: c.error }, 400); const d = c.doc;
+      const state = (await R.read('cases/' + id + '/state.json')) || {}, rv = (state.reevals || []).find((x) => (x.event && x.event.key ? x.event.key : x.event) === d.event_key);
+      if (!rv || !(state.processed || {})[d.event_key]) return J(h, { error: '這個個案還沒有事件 ' + d.event_key + ' 的重評建議，回饋無法綁定建議版本' }, 409);
+      const ledger = await ledgerOf(R, id), fu = (state.followups || []).filter((x) => x.event_key === d.event_key), lastFu = fu.length ? fu[fu.length - 1] : null;
+      if (d.kind === 'outcome' && !FB.forEvent(ledger, d.event_key).some((x) => x.kind === 'target' && x.id === d.target_id)) return J(h, { error: '成果要對照這則事件的目標或企業共用目標：找不到目標 ' + d.target_id + '，請先登記目標' }, 409);
+      const sha = await sha256u(JSON.stringify(d)), f = 'cases/' + id + '/feedback/' + d.id + '.json';
+      const prior = await R.read(f);
+      if (prior && prior.content_sha !== sha) return J(h, { error: '回饋編號 ' + d.id + ' 已有不同內容；更正請用新的編號' }, 409);
+      if (prior) { const q = await enqueueFeedback(R, id, prior, ledger); return J(h, { id: d.id, existing: true, requeued: q.created, queued_reeval: q.needed, note: q.created ? '同一筆回饋已入帳；上次沒有排入重評，已補排一次' : '同一筆回饋已入帳，不重複' }); }
+      const rec = Object.assign(d, { seq: ledger.length + 1, content_sha: sha, recorded_at: new Date().toISOString(), by: me,
+        recommendation_ref: { event_key: d.event_key, baseline_rev: rv.baseline_ref && rv.baseline_ref.rev, baseline_response_sha256: rv.baseline_ref && rv.baseline_ref.response_sha256, reeval_file: 'reeval-' + d.event_key + '.json', direction: rv.after_detail ? rv.after_detail.direction : rv.before_detail && rv.before_detail.direction,
+          version: lastFu ? lastFu.key : d.event_key, version_label: lastFu ? '回饋重評 ' + lastFu.feedback_id : '事件重評' } });
+      if (d.kind === 'evidence') rec.gate = FB.gate(d);
+      try { await R.create(f, rec, id + '：回饋 ' + d.id + '（' + d.kind + '）'); } catch (e) { if (e.code === 409) return J(h, { id: d.id, existing: true, note: '同一筆回饋已入帳，不重複' }); throw e; }
+      const q = await enqueueFeedback(R, id, rec, ledger.concat([rec]));
+      return J(h, { id: d.id, seq: rec.seq, recommendation_ref: rec.recommendation_ref, gate: rec.gate || null, engine_use: q.use, excluded: q.excluded, queued_reeval: q.needed }, 201);
+    }
+    if (m[4] && req.method === 'GET') { const b = await R.read('cases/' + id + '/reeval-' + m[4] + '.json'); return b ? J(h, b) : J(h, { error: '重評結果尚未產生' }, 404); }
     if (m[3] && req.method === 'GET') { const b = await R.read('cases/' + id + '/baseline-r' + Number(m[3]) + '.json'); return b ? J(h, b) : J(h, { error: '基準尚未產生' }, 404); }
     if (m[2] === '/answers' && req.method === 'POST') {
-      const st = cleanSt(body && body.st), miss = validSt(st); if (miss.length) return J(h, { error: '還需要：' + miss.join('、') }, 400);
-      for (let i = 0; i < 3; i++) { const rev = (revsOf(await R.list('cases/' + id + '/answers')).pop() || 0) + 1;
-        try { await R.create('cases/' + id + '/answers/r' + rev + '.json', { case_id: id, rev, submitted_at: new Date().toISOString(), by: me, st, intake: CORE.intakeOf(st), note: '虛構測試資料（TEST-ONLY）' }, id + '：第 ' + rev + ' 版答案'); return J(h, { id, rev }, 201); } catch (e) { if (e.code !== 409) throw e; } }
+      const idem = String((body && body.idem) || '').slice(0, 80);
+      if (idem) { const revs = revsOf(await R.list('cases/' + id + '/answers')); for (const r of revs.slice(-12)) { const d = await R.read('cases/' + id + '/answers/r' + r + '.json'); if (d && d.idem === idem) return J(h, { id, rev: r, existing: true }, 200); } }
+      for (let i = 0; i < 3; i++) { const rev = (revsOf(await R.list('cases/' + id + '/answers')).pop() || 0) + 1, A = await answerDoc(body, id, rev, me); if (A.err) return J(h, { error: A.err }, 400); A.doc.idem = idem || null;
+        try { await R.create('cases/' + id + '/answers/r' + rev + '.json', A.doc, id + '：第 ' + rev + ' 版答案'); return J(h, { id, rev }, 201); } catch (e) { if (e.code !== 409) throw e; } }
       return J(h, { error: '同時有其他送出，請再試一次' }, 409);
     }
     if (m[2] === '/events' && req.method === 'POST') {
       const eid = String((body || {}).event_id || ''), ver = Number((body || {}).version);
       if (!TPL.some((t) => t.id === eid) || !(Number.isInteger(ver) && ver >= 1 && ver <= 999)) return J(h, { error: '只接受受控事件範本，版本須為 1–999 的整數' }, 400);
       const revs = revsOf(await R.list('cases/' + id + '/answers')); if (!revs.length) return J(h, { error: '個案還沒有答案' }, 400);
-      const rev = revs[revs.length - 1], f = Date.now() + '-' + eid + '-v' + ver + '.json';
-      await R.create('cases/' + id + '/requests/' + f, { case_id: id, event_id: eid, version: ver, answers_rev: rev, submitted_at: new Date().toISOString(), by: me }, id + '：送入受控事件 ' + eid + ' v' + ver);
-      return J(h, { file: f, answers_rev: rev }, 201);
+      // 依畫面上選定的答案版本判斷（不默默改用最新版）；沒指定才用最新版。指定的版本不存在一律拒絕
+      const want = body && body.answers_rev != null ? Number(body.answers_rev) : null, latest = revs[revs.length - 1];
+      if (want != null && !revs.includes(want)) return J(h, { error: '指定的答案版本（第 ' + body.answers_rev + ' 版）不存在，請重新整理', latest }, 409);
+      const rev = want != null ? want : latest, f = Date.now() + '-' + eid + '-v' + ver + '.json';
+      await R.create('cases/' + id + '/requests/' + f, { case_id: id, event_id: eid, version: ver, answers_rev: rev, latest_rev_at_submit: latest, rev_source: want != null ? 'screen' : 'latest', submitted_at: new Date().toISOString(), by: me }, id + '：送入受控事件 ' + eid + ' v' + ver + '（第 ' + rev + ' 版答案）');
+      return J(h, { file: f, answers_rev: rev, latest, stale: rev !== latest }, 201);
     }
     return J(h, { error: 'not found' }, 404);
-  } catch (e) { return J(h, { error: '後端錯誤：' + e.message }, 502); }
+  } catch (e) { if (e.queue) return J(h, { error: e.message, stored: true, queued_reeval: false }, 502);
+    return J(h, { error: '後端錯誤：' + e.message }, 502); }
 }

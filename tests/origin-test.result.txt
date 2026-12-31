@@ -1,0 +1,13 @@
+  通過 允許 https://eko-ai-test.pages.dev（預檢 204，只回這個來源）
+  通過 允許來源未登入仍是 401，錯誤訊息讀得到
+  通過 允許 https://huhu911-hub.github.io（預檢 204，只回這個來源）
+  通過 允許來源未登入仍是 401，錯誤訊息讀得到
+  通過 允許 https://gbyhoward-star.github.io（預檢 204，只回這個來源）
+  通過 允許來源未登入仍是 401，錯誤訊息讀得到
+  通過 拒絕 https://abc123.eko-ai-test.pages.dev
+  通過 拒絕 http://eko-ai-test.pages.dev
+  通過 拒絕 https://eko-ai-test.pages.dev.example.com
+  通過 拒絕 https://example.com
+  通過 拒絕 null
+  通過 登入不會導回不允許的網址
+12 項，失敗 0｜結果：全部通過
