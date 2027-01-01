@@ -1,4 +1,4 @@
-# 市場訊號：單元測試與真實 RSS 收集測試（TEST-ONLY；不需要密鑰，不部署，不碰資料 repo）
+# 市場訊號：單元測試（TEST-ONLY；不連外部來源；不需要密鑰，不部署，不碰資料 repo）
 name: 市場訊號測試（TEST-ONLY）
 on:
   push: { branches: [feature/signal-admin] }
@@ -12,5 +12,3 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node tests/signals-unit.mjs
-      - name: 真實來源收集（沿用舊版清單的 6 個 RSS）
-        run: node tests/signals-live.mjs

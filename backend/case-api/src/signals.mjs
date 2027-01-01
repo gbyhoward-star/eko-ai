@@ -13,7 +13,7 @@ const now = () => new Date().toISOString(), str = (v, n) => String(v == null ? '
 const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const idOf = async (canon) => 'SG-' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canon)))].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
 const bad = (msg, status = 400, more) => Object.assign(new Error(msg), { http: status, more });
-export const approvedHosts = (env) => [...new Set(HOSTS.hosts.map((h) => h.host).concat(list(env.SIGNAL_APPROVED_HOSTS)))];
+export const approvedHosts = (env) => [...new Set(HOSTS.hosts.filter((h) => h.approved === true).map((h) => h.host).concat(list(env.SIGNAL_APPROVED_HOSTS)))];
 
 // 管理員：只認 EKO 會員登入發的工作階段，而且 Email 在 EKO_ADMIN_EMAILS（Worker secret）。每次請求都重新比對；沒設定就沒有人是管理員
 export const isAdmin = (env, login) => { const m = /^eko:(.+)$/.exec(login || ''); return !!m && list(env.EKO_ADMIN_EMAILS).includes(m[1].toLowerCase()); };
@@ -82,7 +82,7 @@ export async function collect(env, { by, trigger = 'manual', only = null }) {
     if (g.ok) { p.fetched = g.r.items.length; p.invalid = g.r.bad; p.truncated = g.r.truncated; for (const a of g.r.items) { const hits = matchKeywords(a, kws); if (hits.length) p.matched++; rows.push({ item: await idOf(a.canon), src: g.s, a, hits, p }); } }
     per.push(p);
   }
-  const run = { id: runId, trigger, by, started_at: started, finished_at: finished, config_rev: cfg.rev, only, keywords: kws.map((k) => ({ id: k.id, term: k.term, category: k.category })), sources: per, skipped: cfg.sources.filter((s) => !s.enabled).map((s) => ({ id: s.id, name: s.name, reason: '已停用' })) };
+  const run = { id: runId, trigger, by, started_at: started, fetched_at: finished, config_rev: cfg.rev, only, keywords: kws.map((k) => ({ id: k.id, term: k.term, category: k.category })), sources: per, skipped: cfg.sources.filter((s) => !s.enabled).map((s) => ({ id: s.id, name: s.name, reason: '已停用' })) };
   const { out } = await S.update(BOX, newBox, (box) => {   // 遇到同時寫入會重讀清單再套用，所以同一篇不會重複建立
     const M = new Map(box.items.map((x) => [x.id, x])); let added = 0, existing = 0, full = 0, changed = 0; const res = [];
     for (const p of per) p.added = p.existing = 0;
@@ -104,6 +104,7 @@ export async function collect(env, { by, trigger = 'manual', only = null }) {
     box.runs.unshift(sum); box.runs.length = Math.min(box.runs.length, MAX.runs); return { sum, res };
   }, '市場訊號收集 ' + runId);
   Object.assign(run, { summary: out.sum, results: out.res }); let detail = true; try { detail = await S.put('signals/runs/' + runId + '.json', run, null, '市場訊號執行紀錄 ' + runId); } catch (_) { detail = false; }
+  console.log(JSON.stringify({ event: 'signals_collect', run: runId, trigger, started_at: started, done_at: now(), sources: per.length, fetched: out.sum.fetched, matched: out.sum.matched, added: out.sum.added }));   // 用執行編號在 Cloudflare 日誌找到同一次請求，對照 CPU time；不含帳號與文章內容
   return Object.assign(run, { detail_saved: detail });
 }
 
@@ -128,7 +129,7 @@ export async function signalsApi(path, method, body, me, env) {
   if (!isAdmin(env, me)) return [403, { error: '沒有管理員權限' }];
   const S = store(env), who = me.replace(/^eko:/, ''), b = body && typeof body === 'object' && !Array.isArray(body) ? body : {}, p = path.slice(PRE.length); let m;
   try {
-    if (method === 'GET' && (p === '' || p === '/')) { const [c, x] = await Promise.all([S.read(CFG), S.read(BOX)]), box = x.doc || newBox(); return [200, { me: who, config: c.doc || newCfg(), items: box.items.slice().reverse(), source_status: box.sources, runs: box.runs, categories: CATEGORIES, statuses: STATUS, approved: approvedHosts(env).map((h) => HOSTS.hosts.find((y) => y.host === h) || { host: h, name: h, origin: 'Worker 變數' }), limits: Object.assign({ per_source: LIMIT.perSource }, MAX), at: now() }]; }
+    if (method === 'GET' && (p === '' || p === '/')) { const [c, x] = await Promise.all([S.read(CFG), S.read(BOX)]), box = x.doc || newBox(); return [200, { me: who, config: c.doc || newCfg(), items: box.items.slice().reverse(), source_status: box.sources, runs: box.runs, categories: CATEGORIES, statuses: STATUS, approved: approvedHosts(env).map((h) => HOSTS.hosts.find((y) => y.host === h) || { host: h, name: h, origin: 'Worker 變數' }), candidates: HOSTS.hosts.filter((h) => !approvedHosts(env).includes(h.host)), limits: Object.assign({ per_source: LIMIT.perSource }, MAX), at: now() }]; }
     if (method === 'GET' && (m = /^\/runs\/(RUN-\d{14}-[0-9A-F]{4})$/.exec(p))) { const r = (await S.read('signals/runs/' + m[1] + '.json')).doc; return r ? [200, r] : [404, { error: '找不到這次執行的逐篇紀錄' }]; }
     if (method !== 'POST') return [404, { error: 'not found' }];
     if ((m = /^\/keywords(?:\/(KW-[0-9A-F]{8}))?$/.exec(p))) { const r = await saveKeyword(S, who, m[1], b); return [m[1] ? 200 : 201, { keyword: r.out, config: r.doc }]; }

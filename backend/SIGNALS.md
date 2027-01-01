@@ -18,18 +18,18 @@
 
 ## 來源核准
 
-只接受 `data/signal-approved-hosts.json` 列出的 https 網域（完整比對）。轉址每一跳都重新檢查。核准新網域要改這個檔並重新部署，或在 Worker 變數 `SIGNAL_APPROVED_HOSTS` 追加。網域是否可用於收集（網站條款）由 Howard 決定。
+只接受 `data/signal-approved-hosts.json` 標示 `approved: true` 的 https 網域（完整比對）。轉址每一跳都重新檢查。核准新網域要改這個檔並重新部署，或在 Worker 變數 `SIGNAL_APPROVED_HOSTS` 追加。網域是否可用於收集（網站條款）由 Howard 決定。
 
 ### 使用條款查核（2027-01-02，非法律意見）
 
 | 來源 | 條款重點 | 目前處理 |
 |---|---|---|
-| Carbon Brief | CC BY-NC-ND 4.0，非商業可用，商業用途要聯絡 | 可先做測試 |
-| Eco-Business | 可刊出開頭幾行並連回原文；不可系統性全面轉載；條款要求事先書面同意 | 可先做測試，同時取得書面同意 |
+| Carbon Brief | CC BY-NC-ND 4.0，非商業可用，商業用途要聯絡 | 候選，取得許可後才啟用 |
+| Eco-Business | 可刊出開頭幾行並連回原文；不可系統性全面轉載；條款要求事先書面同意 | 候選，取得書面同意後才啟用 |
 | ESG Today | 只限個人、非商業的暫時瀏覽 | 取得同意前不啟用 |
 | ESG News | 不可封存 RSS 內容，不可爬取或資料探勘 | 取得授權前不啟用 |
 
-企業試用屬商業用途，前兩個來源也要先取得書面同意。
+系統層級擋下：候選網域不能新增，也不會被抓取。取得許可後，把 `approved` 改為 true 並重新部署，或在 `SIGNAL_APPROVED_HOSTS` 加入主機名稱。線上驗收只用自有的固定來源 `https://eko-ai-test.pages.dev/signal-test/feed-a.xml`（自編的虛構文章）。
 
 ## 上線順序
 
@@ -47,6 +47,10 @@
 
 退回：Worker 與 Pages 都在 Cloudflare 的 Deployments 選前一版 Rollback；`signals/` 資料不影響舊版。
 
+## CPU 對照
+
+每次收集會在 Worker 日誌寫一行 `signals_collect`，含執行編號 `RUN-…`。在 Cloudflare Workers Logs 搜尋執行編號，同一次請求的 invocation 記錄就有 CPU time。
+
 ## 已知限制
 
 - 每個來源每次最多 50 筆、2 MB、15 秒；同時啟用最多 15 個來源；審閱清單最多 3,000 筆，滿了會明示，不會刪舊資料。
@@ -55,4 +59,4 @@
 
 ## 測試
 
-`node tests/signals-unit.mjs`、`node tests/signals-live.mjs`（連真實 RSS）、`python3 tests/signals-accept.py`（發布包＋workerd＋瀏覽器，參數見檔頭）。
+`node tests/signals-unit.mjs`、`python3 tests/signals-accept.py`（發布包＋workerd＋瀏覽器，參數見檔頭）。

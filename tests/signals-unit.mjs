@@ -1,6 +1,7 @@
 // 市場訊號單元測試：解析、比對、網址、抓取防護（不連網）
 import { parseFeed, parseJson, matchKeywords, canonUrl, checkSourceUrl, fetchSource } from '../backend/case-api/src/signal-feed.mjs';
-import { isAdmin } from '../backend/case-api/src/signals.mjs';
+import { isAdmin, approvedHosts } from '../backend/case-api/src/signals.mjs';
+import fs from 'node:fs'; import vm from 'node:vm';
 let n = 0, bad = 0; const ck = (t, c, x) => { n++; if (!c) bad++; console.log((c ? '  通過 ' : '  失敗 ') + t + (c || x === undefined ? '' : '：' + JSON.stringify(x))); };
 const hit = (t, s, ...k) => matchKeywords({ title: t, summary: s }, k.map((x) => ({ id: x, term: x, category: 'esg' }))).map((x) => x.term + '@' + x.in.join('+')).join(',');
 const R = parseFeed('<rss><channel><title>頻道</title><item><title><![CDATA[A &amp; <b>B</b>]]></title><link>https://x.y/1</link><pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate><description>&lt;p&gt;一 &amp;amp; 二&lt;/p&gt;</description></item><item><title>只有 guid</title><guid>https://x.y/2</guid></item></channel></rss>');
@@ -17,4 +18,6 @@ const seen = []; const f = async (u) => { seen.push(u); return u.endsWith('/r') 
 const go = async (p) => { try { return await fetchSource({ url: 'https://ok.test' + p, type: 'rss' }, H, f); } catch (x) { return x.message; } };
 ck('轉址到未核准網域：擋下且沒有連線', /轉址後/.test(await go('/r')) && !seen.some((u) => u.includes('evil'))); ck('無限轉址會停止', /轉址超過/.test(await go('/loop'))); const b = await go('/big'); ck('每個來源最多 50 筆並標示截斷；相對網址補齊', b.items.length === 50 && b.truncated && b.items[0].url === 'https://ok.test/p0');
 const E = { EKO_ADMIN_EMAILS: ' Admin@x.y , b@x.y' }; ck('管理員：只認 EKO 會員且在名單內；沒設定名單就沒有人', isAdmin(E, 'eko:admin@x.y') && !isAdmin(E, 'admin@x.y') && !isAdmin(E, 'eko:c@x.y') && !isAdmin({}, 'eko:admin@x.y') && !isAdmin(E, ''));
+ck('預設只核准自有測試來源；候選網域要加進變數才可用', JSON.stringify(approvedHosts({})) === '["eko-ai-test.pages.dev"]' && approvedHosts({ SIGNAL_APPROVED_HOSTS: 'www.carbonbrief.org' }).includes('www.carbonbrief.org'), approvedHosts({}));
+for (const f of ['pages/signals-admin.html', 'scripts/green-check.html']) { let m = ''; try { new vm.Script(/<script>\n([\s\S]*)<\/script>/.exec(fs.readFileSync(f, 'utf8'))[1]); } catch (x) { m = x.message; } ck(f + ' 的程式語法正確', !m, m); }
 console.log(n + ' 項，失敗 ' + bad); process.exit(bad ? 1 : 0);
