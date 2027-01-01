@@ -1,0 +1,12 @@
+{
+ "note": "市場訊號來源網域。approved 為 true 才能新增與抓取；false 是候選，取得適用的使用許可後才改為 true 並重新部署，或在 Worker 變數 SIGNAL_APPROVED_HOSTS 加入（逗號分隔的完整主機名稱）。完整比對，不含子網域。",
+ "hosts": [
+  {"host": "eko-ai-test.pages.dev", "name": "EKO 測試來源（虛構文章）", "origin": "測試站自有的固定測試檔", "approved": true},
+  {"host": "www.carbonbrief.org", "name": "Carbon Brief", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://www.carbonbrief.org/feed/", "approved": false, "status": "候選：CC BY-NC-ND 4.0，商業用途須取得許可"},
+  {"host": "www.greenbiz.com", "name": "GreenBiz", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://www.greenbiz.com/rss.xml", "approved": false, "status": "候選：條款未查核；目前轉址到 trellis.net"},
+  {"host": "www.esgtoday.com", "name": "ESG Today", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://www.esgtoday.com/feed/", "approved": false, "status": "候選：條款只限個人、非商業瀏覽"},
+  {"host": "esgnews.com", "name": "ESG News", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://esgnews.com/feed/", "approved": false, "status": "候選：條款禁止封存 RSS 與資料探勘"},
+  {"host": "www.eco-business.com", "name": "Eco-Business Asia Pacific", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://www.eco-business.com/feeds/news/", "approved": false, "status": "候選：條款要求事先書面同意"},
+  {"host": "www.ecowatch.com", "name": "EcoWatch", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://www.ecowatch.com/feed", "approved": false, "status": "候選：條款未查核；目前回應 HTTP 403"}
+ ]
+}

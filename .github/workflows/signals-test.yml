@@ -1,0 +1,14 @@
+# 市場訊號：單元測試（TEST-ONLY；不連外部來源；不需要密鑰，不部署，不碰資料 repo）
+name: 市場訊號測試（TEST-ONLY）
+on:
+  push: { branches: [feature/signal-admin] }
+  workflow_dispatch: {}
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tests/signals-unit.mjs

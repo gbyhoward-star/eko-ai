@@ -1,0 +1,22 @@
+  通過 RSS：CDATA、跳脫的 HTML、日期
+  通過 RSS：沒有 link 時用 guid
+  通過 Atom：取 alternate 連結
+  通過 HTML 不會被當成 RSS
+  通過 API：JSON Feed
+  通過 API：自訂欄位路徑
+  通過 摘要的「appeared first on 站名」尾句不列入比對
+  通過 英文整字：GRI 不命中 agriculture
+  通過 英文複數與大小寫、全形
+  通過 中文包含比對、標題與摘要都記錄
+  通過 中英相連仍命中
+  通過 同一篇網址正規化
+  通過 拒絕 javascript:、帶密碼網址
+  通過 來源只接受核准網域與 https
+  通過 轉址到未核准網域：擋下且沒有連線
+  通過 無限轉址會停止
+  通過 每個來源最多 50 筆並標示截斷；相對網址補齊
+  通過 管理員：只認 EKO 會員且在名單內；沒設定名單就沒有人
+  通過 預設只核准自有測試來源；候選網域要加進變數才可用
+  通過 pages/signals-admin.html 的程式語法正確
+  通過 scripts/green-check.html 的程式語法正確
+21 項，失敗 0

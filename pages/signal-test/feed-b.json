@@ -1,0 +1,20 @@
+{
+ "version": "https://jsonfeed.org/version/1.1",
+ "title": "EKO 測試來源 B（虛構）",
+ "items": [
+  {
+   "id": "b2",
+   "url": "https://eko-ai-test.pages.dev/signal-test/article?id=2",
+   "title": "環境部公布碳費費率檢討方向（虛構）",
+   "summary": "排放量較高的製造業將適用新的級距，企業須提前規劃減量計畫。",
+   "date_published": "2027-01-01T02:00:00Z"
+  },
+  {
+   "id": "b7",
+   "url": "https://eko-ai-test.pages.dev/signal-test/article?id=7",
+   "title": "再生能源憑證交易量創新高（虛構）",
+   "summary": "企業為達成淨零目標，提高綠電採購比例。",
+   "date_published": "2027-01-01T07:00:00Z"
+  }
+ ]
+}

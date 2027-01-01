@@ -1,4 +1,5 @@
 # EKO 個案 API（TEST-ONLY）。secrets（只在平台設定，不放在 repo）：DATA_TOKEN、SESSION_SECRET、EKO_ALLOWED_EMAILS；用 GitHub 登入時才另加 GH_OAUTH_ID、GH_OAUTH_SECRET
+# 市場訊號管理員專頁另需 secret EKO_ADMIN_EMAILS（管理員的 EKO 會員 Email，逗號分隔；沒設定＝沒有人是管理員）
 name = "eko-case-api"
 main = "src/worker.mjs"
 compatibility_date = "2026-12-01"
@@ -14,6 +15,11 @@ DATA_REPO = "gbyhoward-star/eko-ai-data"
 # 沿用現行 EKO 會員登入：用 EKO 金流服務現有的 GET /v1/me（Bearer 會員 token → member.email）確認身分
 EKO_ACCOUNT_VERIFY_URL = "https://eko-billing-test.maggie-28f.workers.dev/v1/me"
 # 測試名單 EKO_ALLOWED_EMAILS（逗號分隔的 EKO 會員 Email）不寫在這裡：repo 是公開的，改用 secret 設定；沒設定＝沒有人能用
+
+# 市場訊號：核准網域預設在 data/signal-approved-hosts.json；要臨時追加可設 SIGNAL_APPROVED_HOSTS（逗號分隔的完整主機名稱）
+# 定時收集：Howard 確認頻率後才啟用；也可在 Cloudflare 後台 Settings → Trigger Events 設定。沒有 cron 時只有手動收集
+# [triggers]
+# crons = ["0 19 */2 * *"]   # 台北時間凌晨 3 點，每兩天（與舊版相同）
 
 # 診斷（TEST-ONLY）：保留 Worker 日誌，只有 Cloudflare 帳號成員看得到；/auth/eko 只寫一行 auth_eko_upstream（上游狀態碼、Email 欄位是否存在、1042、錯誤類型），不含 token 與 Email 值
 [observability]
