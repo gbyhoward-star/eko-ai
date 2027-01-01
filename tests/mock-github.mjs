@@ -27,6 +27,7 @@ http.createServer(async (q, s) => {
   const pre = '/repos/' + REPO; if (!u.pathname.startsWith(pre)) return J({ message: 'Not Found' }, 404);
   const rest = decodeURIComponent(u.pathname.slice(pre.length));
   if (rest === '' || rest === '/') return J({ full_name: REPO, private: PRIVATE, permissions: { push: true, pull: true } });
+  const bl = /^\/git\/blobs\/([0-9a-f]{40})$/.exec(rest); if (bl) { const hit = fs.readdirSync(DATA, { recursive: true }).map((n) => path.join(DATA, n)).find((n) => fs.statSync(n).isFile() && sha(fs.readFileSync(n)) === bl[1]); if (!hit) return J({ message: 'Not Found' }, 404); s.writeHead(200, H); return s.end(fs.readFileSync(hit)); }
   if (!rest.startsWith('/contents')) return J({ message: 'Not Found' }, 404);
   const rel = rest.replace(/^\/contents\/?/, ''); if (rel.includes('..')) return J({ message: 'bad path' }, 400);
   const f = path.join(DATA, rel);
@@ -35,11 +36,12 @@ http.createServer(async (q, s) => {
     if (fs.statSync(f).isDirectory()) return J(fs.readdirSync(f).map((n) => ({ name: n, path: rel + '/' + n, type: fs.statSync(path.join(f, n)).isDirectory() ? 'dir' : 'file' })));
     const buf = fs.readFileSync(f);
     if ((q.headers.accept || '').includes('raw')) { s.writeHead(200, Object.assign({ 'content-type': 'application/octet-stream' }, H)); return s.end(buf); }
-    return J({ type: 'file', name: path.basename(f), path: rel, sha: sha(buf), size: buf.length, encoding: 'base64', content: buf.toString('base64') });
+    return J({ type: 'file', name: path.basename(f), path: rel, sha: sha(buf), size: buf.length, encoding: buf.length > 1048576 ? 'none' : 'base64', content: buf.length > 1048576 ? '' : buf.toString('base64') });   // 超過 1 MB 不附內容，與 GitHub 相同
   }
   if (q.method === 'PUT') {
     if (FAIL.n > 0 && ('/' + rel).includes(FAIL.match)) { FAIL.n--; return J({ message: 'simulated write failure' }, 500); }
     const j = JSON.parse(b || '{}'); if (fs.existsSync(f) && !j.sha) return J({ message: 'sha wasn\'t supplied' }, 422);
+    if (j.sha && (!fs.existsSync(f) || sha(fs.readFileSync(f)) !== j.sha)) return J({ message: rel + ' does not match ' + j.sha }, 409);   // 與 GitHub 相同：版本不符就拒絕
     fs.mkdirSync(path.dirname(f), { recursive: true }); const buf = Buffer.from(j.content || '', 'base64'); fs.writeFileSync(f, buf);
     return J({ content: { path: rel, sha: sha(buf) }, commit: { message: j.message } }, 201);
   }

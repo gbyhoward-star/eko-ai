@@ -5,6 +5,7 @@
 import CORE from '../../../case-core.js';
 import FB from '../../../feedback-core.js';
 import TPLF from '../../../data/event-templates.json' with { type: 'json' };
+import { signalsApi } from './signals.mjs';
 const TPL = TPLF.templates, SESSION_TTL = 2 * 3600, ID_RE = /^EKO-C-[0-9A-Za-z-]{6,40}$/;
 const te = new TextEncoder(), td = new TextDecoder();
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -143,6 +144,8 @@ export async function handle(req, env) {
     if (!ses || ses.k !== 'session') return J(h, { error: '尚未登入或工作階段已逾時' }, 401);
     const me = ses.l, body = req.method === 'POST' ? await req.json().catch(() => null) : null;
     if (u.pathname === '/api/me') return J(h, { login: me, exp: ses.exp });
+    if (/^\/api\/admin(\/|$)/.test(u.pathname)) {   // 管理員 API：全部路徑先過 signalsApi 內的同一道管理員檢查（未知路徑也先回 403）
+      const [st, o] = await signalsApi(u.pathname.startsWith('/api/admin/signals') ? u.pathname : '/api/admin/signals/?', req.method, body, me, env); return J(h, o, st); }
     if (u.pathname === '/api/templates') return J(h, { templates: TPL.map((t) => ({ id: t.id, title: t.title, summary: t.summary, scope: t.scope, evidence_status: t.evidence_status, source: t.source })) });
     if (u.pathname === '/api/cases' && req.method === 'GET') {
       const ds = (await R.list('cases')).filter((x) => x.type === 'dir' && ID_RE.test(x.name)).map((x) => x.name).sort().reverse().slice(0, 40), mine = [];

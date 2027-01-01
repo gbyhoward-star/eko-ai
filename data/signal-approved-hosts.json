@@ -1,0 +1,12 @@
+{
+ "note": "市場訊號來源的核准網域。管理員只能新增這些網域（https）的 RSS 或 API 來源；要核准新網域，改這個檔並重新部署，或在 Worker 變數 SIGNAL_APPROVED_HOSTS 追加（逗號分隔）。完整比對主機名稱，不含子網域。",
+ "hosts": [
+  { "host": "eko-ai-test.pages.dev", "name": "EKO 測試來源（虛構文章）", "origin": "測試站自有的固定測試檔" },
+  { "host": "www.carbonbrief.org", "name": "Carbon Brief", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://www.carbonbrief.org/feed/" },
+  { "host": "www.greenbiz.com", "name": "GreenBiz", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://www.greenbiz.com/rss.xml", "status": "2027-01-02 實測：轉址到 trellis.net（未核准），目前抓不到" },
+  { "host": "www.esgtoday.com", "name": "ESG Today", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://www.esgtoday.com/feed/" },
+  { "host": "esgnews.com", "name": "ESG News", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://esgnews.com/feed/" },
+  { "host": "www.eco-business.com", "name": "Eco-Business Asia Pacific", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://www.eco-business.com/feeds/news/" },
+  { "host": "www.ecowatch.com", "name": "EcoWatch", "origin": "沿用舊版 eko-strategy/eko@0eceeea 的固定清單", "example": "https://www.ecowatch.com/feed", "status": "2027-01-02 實測：來源回應 HTTP 403，目前抓不到" }
+ ]
+}
