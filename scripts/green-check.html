@@ -4,7 +4,7 @@
 <p>先在<a href="./%E5%95%8F%E5%8D%B7%E5%88%86%E6%AE%B5%E8%A9%95%E4%BC%B0_%E8%A9%A6%E7%94%A8.html">測試頁</a>登入，再用<b>同一個分頁</b>開這一頁。這裡只使用目前的登入，不需要貼密碼或憑證。</p>
 <p id="who">讀取登入狀態…</p>
 <label for="cid">個案編號（第二次回訪頁上方的 EKO-C-…）</label><input id="cid" autocomplete="off" placeholder="EKO-C-20261231-0000-ABCD">
-<button id="b0">會員核對（401 診斷）</button><button id="b1">未登入檢查</button><button id="b2">跨帳號檢查</button><button id="b3">重送同一筆成果</button>
+<button id="b0">會員核對（401 診斷）</button><button id="b1">未登入檢查</button><button id="b2">跨帳號檢查</button><button id="b3">重送同一筆成果</button><button id="b4">管理 API 檢查（一般會員）</button>
 <div id="sum" role="status"></div><table id="out" hidden><thead><tr><th>檢查</th><th>結果</th></tr></thead><tbody></tbody></table></main>
 <script>
 (function () {
@@ -30,6 +30,9 @@
   $('b2').onclick = run(async function () { var c = id(); if (!c) return null; if (!ses) { $('sum').textContent = '請先用第二個帳號登入。'; return null; }
     var r = await call('GET', '/api/cases/' + c, null, ses); if (r.s === 200) { $('sum').textContent = '這是你自己的個案。請改用第二個帳號登入後再檢查。'; return null; }
     var a = await all(reads(c), 403, ses), b = await all(writes(c), 403, ses), l = await call('GET', '/api/cases', null, ses); return row('自己的個案清單沒有這個個案', l.s === 200 && !l.j.cases.some(function (x) { return x.id === c; }), String(l.s)) && a && b; });
+  // 管理 API 檢查：用目前的登入直接呼叫每一種管理 API，預期全部 403。內容故意不合格式、編號故意不存在：就算權限有漏洞，也只會被格式檢查擋下，不會寫入或抓取
+  $('b4').onclick = run(async function () { var A = '/api/admin/signals', N = '00000000', L = [['讀設定與審閱清單', 'GET', A], ['讀執行紀錄', 'GET', A + '/runs/RUN-20200101000000-0000'], ['新增關鍵字', 'POST', A + '/keywords', {}], ['修改關鍵字', 'POST', A + '/keywords/KW-' + N, {}], ['新增來源', 'POST', A + '/sources', {}], ['停用來源', 'POST', A + '/sources/SRC-' + N, {}], ['手動抓取', 'POST', A + '/collect', { source_id: 'SRC-' + N }], ['加入指定文章', 'POST', A + '/articles', {}], ['標記審閱狀態', 'POST', A + '/items/SG-' + N + N + '/review', {}]];
+    var v = await call('GET', '/version'); row('後端版本', !!v.j.commit, v.j.commit || '沒有版本'); row('測試帳號', true, me || '未登入'); return all(L, ses ? 403 : 401, ses || ''); });
   $('b3').onclick = run(async function () { var c = id(); if (!c) return null; if (!ses) { $('sum').textContent = '請先用擁有這個個案的帳號登入。'; return null; }
     var p = '/api/cases/' + c, x = await call('GET', p, null, ses); if (x.s !== 200) { row('讀個案', false, x.s + ' ' + (x.j.error || '')); return false; }
     var o = x.j.feedback.filter(function (f) { return f.kind === 'outcome'; }).pop(); if (!o) { $('sum').textContent = '這個個案還沒有回填成果。'; return null; }

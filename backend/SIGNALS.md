@@ -20,12 +20,30 @@
 
 只接受 `data/signal-approved-hosts.json` 列出的 https 網域（完整比對）。轉址每一跳都重新檢查。核准新網域要改這個檔並重新部署，或在 Worker 變數 `SIGNAL_APPROVED_HOSTS` 追加。網域是否可用於收集（網站條款）由 Howard 決定。
 
+### 使用條款查核（2027-01-02，非法律意見）
+
+| 來源 | 條款重點 | 目前處理 |
+|---|---|---|
+| Carbon Brief | CC BY-NC-ND 4.0，非商業可用，商業用途要聯絡 | 可先做測試 |
+| Eco-Business | 可刊出開頭幾行並連回原文；不可系統性全面轉載；條款要求事先書面同意 | 可先做測試，同時取得書面同意 |
+| ESG Today | 只限個人、非商業的暫時瀏覽 | 取得同意前不啟用 |
+| ESG News | 不可封存 RSS 內容，不可爬取或資料探勘 | 取得授權前不啟用 |
+
+企業試用屬商業用途，前兩個來源也要先取得書面同意。
+
+## 上線順序
+
+1. 手動驗收通過前不設 Cron Trigger。
+2. 企業試用前補上可驗證的管理員身分。現況只比對會員 Email，而會員註冊不驗證 Email，所以測試期只使用已註冊、由我們控制的帳號。
+
 ## 部署
 
 1. Worker：以新的 `worker.js` 取代 `eko-case-api` 的程式；現有密鑰、變數和 `EKO_ACCOUNT` 綁定都保留。
 2. Worker secret：新增 `EKO_ADMIN_EMAILS`。
 3. Pages：上傳發布包到 `eko-ai-test`（r5 問卷頁與檢查頁內容不變，只多專頁與 `signal-test/`）。
 4. 定時收集：確認頻率後在 Worker 加 Cron Trigger。
+
+部署後核對：`GET https://eko-case-api.maggie-28f.workers.dev/version` 的 `commit`，以及 `https://eko-ai-test.pages.dev/version.json` 的 `signals_commit` 與 `signals_page_sha256`。打包：`scripts/build-case-worker.sh <commit> <輸出資料夾>`、`scripts/build-green-pages.py --signals --signals-ref <commit>`。
 
 退回：Worker 與 Pages 都在 Cloudflare 的 Deployments 選前一版 Rollback；`signals/` 資料不影響舊版。
 
