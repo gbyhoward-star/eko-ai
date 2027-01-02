@@ -1,0 +1,23 @@
+// 市場訊號個案判斷：單元測試（虛構資料，不連引擎）
+const J = require('../scripts/signal-judge.cjs'), P = require('../scripts/eko-proc.cjs'), FX = require('../data/test-firms.json'); let n = 0, bad = 0;
+const ck = (t, c, x) => { n++; if (!c) bad++; console.log((c ? '  通過 ' : '  失敗 ') + t + (c || x === undefined ? '' : '：' + JSON.stringify(x))); };
+const firm = (id, f) => { const it = JSON.parse(JSON.stringify(FX.firms.find((x) => x.id === id).engine_request.intake)); if (f) f(it); return it; };
+const ev = (o) => Object.assign({ id: 'SG-0123456789ABCDEF', version: 1, title: '公告（虛構）', summary: '摘要', source: { name: '測試', url: 'https://x.test/a' }, published_at: '2027-01-01', effective_at: '2028-01-01', event_type: 'policy', event_subtype: null, scope: { industries: ['subassembly'], regions: ['TW'] }, evidence_status: 'verified_document', conditions: [], carbon: { related: 'yes', challenge: 'SC2', reqs: ['data', 'renewable'], offset: 'unspecified', hard: 'yes' } }, o);
+const B = firm('BEICHEN', (i) => { delete i.signals.relationship; delete i.sustain.challenges.SC2; }), K = firm('KANGHE'), v = (e, i) => J.judge(e, i, '測試產業');
+let r = v(ev(), B); ck('北辰：適用，直接碰到 NCR14，對應客戶關係', r.verdict === 'APPLICABLE' && r.hit.direct[0] === 'NCR14' && r.hit.sca[0] === 'relationship', r);
+r = v(ev(), K); ck('康和：產業不在範圍 → 不適用', r.verdict === 'NOT_APPLICABLE', r);
+r = v(ev({ scope: { industries: [], regions: [] } }), K); ck('不限產業時，康和沒有追蹤這個方向 → 不適用，理由是方向', r.verdict === 'NOT_APPLICABLE' && /沒有碰到企業追蹤的/.test(r.why), r);
+r = v(ev({ evidence_status: 'single_or_rumor' }), B); ck('單一來源 → 證據不足，列出要補的文件', r.verdict === 'INSUFFICIENT' && r.missing.length === 1, r);
+r = v(ev({ event_type: 'customer_procurement', event_subtype: 'esg_requirement', evidence_status: 'multiple_secondary' }), B); ck('客戶採購變化沒有客戶本身文件 → 證據不足（沿用 M2）', r.verdict === 'INSUFFICIENT' && r.missing[0] === '客戶本身的書面文件', r);
+r = v(ev({ conditions: ['產品是否輸入歐盟', '產品的 CN 編號'] }), B); ck('公告條件在個案裡沒有資料 → 證據不足，逐項列出', r.verdict === 'INSUFFICIENT' && r.missing.length === 2, r);
+r = v(ev({ event_type: 'other' }), B); ck('無法分類 → 證據不足', r.verdict === 'INSUFFICIENT', r);
+r = v(ev(), firm('BEICHEN', (i) => { i.profile.industry = ''; })); ck('企業沒填產業 → 證據不足', r.verdict === 'INSUFFICIENT' && r.missing[0] === '企業的產業', r);
+r = v(ev(), firm('BEICHEN', (i) => { i.goals.ipPrimary = ''; })); ck('企業沒填創新目標 → 證據不足', r.verdict === 'INSUFFICIENT' && r.missing[0] === '企業最優先的創新目標', r);
+r = v(ev({ event_type: 'carbon_price', scope: { industries: [], regions: [] } }), firm('BEICHEN', (i) => { i.profile.focus = 'NMPBM'; i.goals.sca = ['brand']; })); ck('只可能間接影響 → 證據不足', r.verdict === 'INSUFFICIENT' && /間接/.test(r.why), r);
+const full = firm('BEICHEN'), b0 = JSON.stringify(full), m = J.buildIntake(full, ev(), v(ev(), full)); ck('原本就有同類訊號：併入，不覆蓋判準、來源與要求', m.intake.signals.relationship.criteria.length === 2 && m.intake.signals.relationship.text.includes('兩家歐洲品牌') && m.intake.sustain.challenges.SC2.date === '2026-06-30' && JSON.stringify(full) === b0, m);
+const nb = J.buildIntake(B, ev(), v(ev(), B)).intake; ck('新訊號：判準維持空白，要求寫入 SC2', nb.signals.relationship.criteria.length === 0 && nb.sustain.challenges.SC2.reqs.length === 2);
+const c1 = J.carbon(ev(), B, null); ck('碳資產：已知與待確認分開，不補值', c1.conditions.find((x) => x.item === '期限').known && !c1.conditions.find((x) => /需求量/.test(x.item)).known && /還不能判斷/.test(c1.text), c1);
+ck('公告不接受抵換時，直接說碳信用對這項要求沒有配置價值', /碳信用對這項要求沒有配置價值/.test(J.carbon(ev({ carbon: { related: 'yes', challenge: 'SC2', reqs: ['reduction'], offset: 'reduction_only' } }), B, null).text)); ck('沒有涉及碳資產時不列條件', J.carbon(ev({ carbon: { related: 'no' } }), B, null).conditions.length === 0);
+const al = J.alertOf(ev(), v(ev(), B), B, { note: [] }, { direction: 'X' }, { direction: 'X', needs: ['補資料'] }, { changed: false, conclusion: '維持原策略', changes: [] }, {}); ck('三問都有答案，研究關係標明是群體關係', al.q1.metric === '新產品銷售' && /群體關係/.test(al.q1.research) && al.q2.strategy === '維持「X」' && al.q2.next.what && al.q3.conditions.length === 8 && al.engine_gaps.includes('補資料'), al);
+ck('方向改變時寫調整', /^調整/.test(J.alertOf(ev(), v(ev(), B), B, { note: [] }, { direction: 'X' }, { direction: 'Y', needs: [] }, null, {}).q2.strategy));
+console.log(`\n${n} 項，失敗 ${bad}`); process.exit(bad ? 1 : 0);

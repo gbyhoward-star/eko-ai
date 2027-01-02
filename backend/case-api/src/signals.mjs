@@ -1,8 +1,9 @@
 // 市場訊號管理員 API（TEST-ONLY）：關鍵字、核准來源、指定文章、手動與定時收集、審閱清單。
 // 設定與結果放在私有資料 repo 的 signals/：config.json（設定）、inbox.json（審閱清單、來源狀態、執行摘要）、runs/<編號>.json（每次執行的逐篇結果）。
 // 手動與定時都走同一個 collect()，每次開始時重新讀 config.json，只用當時啟用的來源與關鍵字；程式內沒有固定來源清單。
-// 本輪範圍只到收集、分類與審閱：這裡不寫入 cases/，不觸發聊天室、企業警報或個案重評。
+// 收集與審閱不寫入 cases/；只有管理員對「納入分析」的文章按下送交，才由 signal-submit.mjs 在登記過的目標個案放一筆評估請求。定時收集不會送交。
 import HOSTS from '../../../data/signal-approved-hosts.json' with { type: 'json' };
+import { OPTIONS, addTarget, toggleTarget, testCases, submit, outcomes } from './signal-submit.mjs';
 import { fetchSource, checkSourceUrl, canonUrl, matchKeywords, norm, LIMIT } from './signal-feed.mjs';
 export const CATEGORIES = { carbon: '碳排放與氣候', esg: 'ESG 與永續', regulation: '法規與政策', business_model: '商業模式', custom: '自訂' };   // 沿用舊版分類
 export const STATUS = { pending: '待審閱', included: '納入分析', rejected: '不納入' };
@@ -29,6 +30,7 @@ function store(env) {
       const j = await r.json(); if (j.content) return { doc: JSON.parse(unb64(j.content)), sha: j.sha };
       const b = await fetch(root + '/git/blobs/' + j.sha, { headers: H(true) }); if (!b.ok) throw new Error('資料讀取失敗 HTTP ' + b.status); return { doc: JSON.parse(await b.text()), sha: j.sha };   // 超過 1 MB 時 contents 不附內容，改用同一個 sha 讀 blob
     },
+    async list(p) { const r = await fetch(root + '/contents/' + p, { headers: H(false) }); if (r.status === 404) return []; if (!r.ok) throw new Error('資料讀取失敗 HTTP ' + r.status); const j = await r.json(); return Array.isArray(j) ? j : []; },
     async put(p, doc, sha, msg) {
       const r = await fetch(root + '/contents/' + p, { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, H(false)), body: JSON.stringify(Object.assign({ message: msg, content: b64(JSON.stringify(doc, null, 1) + '\n') }, sha ? { sha } : {})) });
       if (r.status === 409 || r.status === 422) return false; if (!r.ok) throw new Error('資料寫入失敗 HTTP ' + r.status); return true;
@@ -40,7 +42,7 @@ function store(env) {
   };
   return S;
 }
-const newCfg = () => ({ schema: 1, rev: 0, updated_at: null, updated_by: null, keywords: [], sources: [] });
+const newCfg = () => ({ schema: 1, rev: 0, updated_at: null, updated_by: null, keywords: [], sources: [], targets: [] });
 const newBox = () => ({ schema: 1, items: [], sources: {}, runs: [] });
 const editCfg = (S, me, msg, fn) => S.update(CFG, newCfg, async (c) => { const o = await fn(c); c.rev++; c.updated_at = now(); c.updated_by = me; return o; }, '市場訊號設定：' + msg);
 
@@ -129,14 +131,20 @@ export async function signalsApi(path, method, body, me, env) {
   if (!isAdmin(env, me)) return [403, { error: '沒有管理員權限' }];
   const S = store(env), who = me.replace(/^eko:/, ''), b = body && typeof body === 'object' && !Array.isArray(body) ? body : {}, p = path.slice(PRE.length); let m;
   try {
-    if (method === 'GET' && (p === '' || p === '/')) { const [c, x] = await Promise.all([S.read(CFG), S.read(BOX)]), box = x.doc || newBox(); return [200, { me: who, config: c.doc || newCfg(), items: box.items.slice().reverse(), source_status: box.sources, runs: box.runs, categories: CATEGORIES, statuses: STATUS, approved: approvedHosts(env).map((h) => HOSTS.hosts.find((y) => y.host === h) || { host: h, name: h, origin: 'Worker 變數' }), candidates: HOSTS.hosts.filter((h) => !approvedHosts(env).includes(h.host)), limits: Object.assign({ per_source: LIMIT.perSource }, MAX), at: now() }]; }
+    if (method === 'GET' && (p === '' || p === '/')) { const [c, x] = await Promise.all([S.read(CFG), S.read(BOX)]), box = x.doc || newBox(); return [200, { me: who, config: c.doc || newCfg(), items: box.items.slice().reverse(), source_status: box.sources, runs: box.runs, categories: CATEGORIES, statuses: STATUS, submit_options: OPTIONS, approved: approvedHosts(env).map((h) => HOSTS.hosts.find((y) => y.host === h) || { host: h, name: h, origin: 'Worker 變數' }), candidates: HOSTS.hosts.filter((h) => !approvedHosts(env).includes(h.host)), limits: Object.assign({ per_source: LIMIT.perSource }, MAX), at: now() }]; }
     if (method === 'GET' && (m = /^\/runs\/(RUN-\d{14}-[0-9A-F]{4})$/.exec(p))) { const r = (await S.read('signals/runs/' + m[1] + '.json')).doc; return r ? [200, r] : [404, { error: '找不到這次執行的逐篇紀錄' }]; }
+    if (method === 'GET' && p === '/outcomes') return [200, await outcomes(S)];
     if (method !== 'POST') return [404, { error: 'not found' }];
+    const edit = (msg, fn) => editCfg(S, who, msg, fn);
     if ((m = /^\/keywords(?:\/(KW-[0-9A-F]{8}))?$/.exec(p))) { const r = await saveKeyword(S, who, m[1], b); return [m[1] ? 200 : 201, { keyword: r.out, config: r.doc }]; }
     if ((m = /^\/sources(?:\/(SRC-[0-9A-F]{8}))?$/.exec(p))) { const r = await saveSource(S, env, who, m[1], b); return [m[1] ? 200 : 201, { source: r.out, config: r.doc }]; }
     if (p === '/collect') return [200, await collect(env, { by: who, only: b.source_id ? str(b.source_id, 20) : null })];
     if (p === '/articles') { const r = await addArticle(S, who, b); return [r.merged ? 200 : 201, r]; }
     if ((m = /^\/items\/(SG-[0-9A-F]{16})\/review$/.exec(p))) return [200, { item: (await review(S, who, m[1], b)).out }];
+    if (p === '/targets') return [201, { target: (await addTarget(S, edit, who, b)).out }];
+    if ((m = /^\/targets\/(EKO-C-[0-9A-Za-z-]{6,40})$/.exec(p))) return [200, { target: (await toggleTarget(edit, m[1], b)).out }];
+    if (p === '/test-cases') return [201, { targets: (await testCases(S, edit, who, me)).out }];
+    if ((m = /^\/items\/(SG-[0-9A-F]{16})\/submit$/.exec(p))) return [200, await submit(S, async (msg, fn) => (await S.update(BOX, newBox, fn, msg)).out, who, m[1], b)];
     return [404, { error: 'not found' }];
   } catch (e) { if (e.http) return [e.http, Object.assign({ error: e.message }, e.more || {})]; throw e; }
 }

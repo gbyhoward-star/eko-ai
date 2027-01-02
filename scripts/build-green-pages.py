@@ -20,6 +20,17 @@ INDEX = ('<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title
 h = lambda b: hashlib.sha256(b).hexdigest()
 on_howard = subprocess.run(['git', '-C', a.repo, 'merge-base', '--is-ancestor', sha, 'origin/howard'], capture_output=True).returncode == 0
 if not on_howard and not (a.base and a.patch): sys.exit('打包的 commit 不在 howard 上：請用 --base 與 --patch 如實標示來源')
+SPLICE = [   # 個案內的市場訊號警報：r5 頁面只多這四處，每處都必須剛好出現一次
+    ("<script>window.EKO_BUILD = ", "<script src=\"./signal-card.js\"></script><script>window.EKO_BUILD = "),
+    ("  function ekoCard(rv, st) {\n", "  function ekoCard(rv, st) {\n    if (rv.signal_alert && window.EKO_SIGNAL_CARD) return window.EKO_SIGNAL_CARD(rv, st);\n"),
+    ("市場事件目前由人工從受控範本送入（虛構測試事件）。", "市場訊號由管理員審閱後送入；受控範本事件為虛構測試。"),
+    ("尚無。送入事件、背景處理完成後會出現在這裡。</p>'}`);", "尚無。送入事件、背景處理完成後會出現在這裡。</p>'}${window.EKO_SIGNAL_LOG ? window.EKO_SIGNAL_LOG(st) : ''}`);")]
+if a.signals:
+    page = html.decode('utf-8')
+    for x, y in SPLICE:
+        if page.count(x) != 1: sys.exit('頁面的警報掛鉤位置不是剛好一個，停止：' + x[:40])
+        page = page.replace(x, y)
+    html = page.encode('utf-8')
 src_label = 'huhu911-hub/Eko-Ai-demo@howard' if on_howard else f"huhu911-hub/Eko-Ai-demo@howard {git('rev-parse', '--short', a.base + '^{commit}').decode().strip()}（r2）＋免費開放 patch（{a.patch_note}；尚未同步進 howard）"
 V = {'page_version': ver, 'source': src_label, 'commit': sha, 'case_api': api, 'page_sha256': h(html), 'source_page_sha256': h(src.encode('utf-8')), 'status': 'TEST-ONLY'}
 if not on_howard: V.update({'commit_note': '本機 commit，不在 howard 上；howard 同步後 commit 編號會不同，頁面內容相同', 'base_commit': git('rev-parse', a.base + '^{commit}').decode().strip(), 'patch_file': os.path.basename(a.patch), 'patch_sha256': h(open(a.patch, 'rb').read()), 'synced_to_howard': False})
@@ -31,7 +42,8 @@ if a.signals:
     if not api: sys.exit('--signals 需要 --case-api')
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); g2 = lambda *c: subprocess.run(['git', '-C', here, *c], capture_output=True, check=True).stdout; ssha = g2('rev-parse', a.signals_ref + '^{commit}').decode().strip(); show = lambda n: g2('show', f'{ssha}:pages/{n}')
     c = show('signals-admin.html').decode('utf-8').replace('__CASE_API__', api).encode('utf-8'); files['signals-admin.html'] = c; V['signals_commit'] = ssha; V['signals_page_sha256'] = h(c)
-    for n in ('article.html', 'feed-a.xml', 'feed-b.json'): files['signal-test/' + n] = show('signal-test/' + n)
+    files['alerts.html'] = show('alerts.html').decode('utf-8').replace('__CASE_API__', api).encode('utf-8'); files['signal-card.js'] = show('signal-card.js')
+    for n in ('article.html', 'feed-a.xml', 'feed-alert.xml', 'feed-b.json'): files['signal-test/' + n] = show('signal-test/' + n)
     files['version.json'] = (json.dumps(V, ensure_ascii=False, indent=1) + '\n').encode('utf-8')
 site = os.path.join(a.out, 'site'); os.makedirs(site, exist_ok=False)
 for n, b in files.items(): os.makedirs(os.path.dirname(os.path.join(site, n)), exist_ok=True); open(os.path.join(site, n), 'wb').write(b)
