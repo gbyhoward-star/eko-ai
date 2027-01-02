@@ -1,7 +1,7 @@
-# 市場訊號：單元測試（TEST-ONLY；不連外部來源；不需要密鑰，不部署，不碰資料 repo）
+# 市場訊號：單元測試與端到端（TEST-ONLY；個案虛構；呼叫 EKO 測試引擎；不需要密鑰，不部署，不碰資料 repo）
 name: 市場訊號測試（TEST-ONLY）
 on:
-  push: { branches: [feature/signal-admin] }
+  push: { branches: [feature/signal-admin, feature/signal-alert] }
   workflow_dispatch: {}
 permissions: { contents: read }
 jobs:
@@ -12,3 +12,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node tests/signals-unit.mjs
+      - run: node tests/signal-judge-test.cjs
+      - name: 送交 → 判斷 → 真實測試引擎重評 → 警報
+        run: node tests/signal-engine-run.mjs out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: signal-run, path: out }

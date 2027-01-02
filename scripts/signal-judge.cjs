@@ -34,7 +34,7 @@ var SIGNAL_JUDGE = (function () {
     var I = function (c) { return (lab && lab.ind && lab.ind[c]) || c; }, G = function (c) { return (lab && lab.reg && lab.reg[c]) || c; }, sc = ev.scope || {}, inds = (sc.industries || []).map(I).join('、'), regs = (sc.regions || []).map(G).join('、');
     var firm = { industry: pf.industry, industry_label: I(pf.industry), region: pf.region, big_customer: pf.bigCust === 'yes' }, app = P.applies(ev, firm);
     var out = function (v, why) { return { verdict: v, verdict_label: V[v], why: why, steps: steps, missing: uniq(miss), signal: cl.signal, signal_label: cl.signal_label, evidence: cl.evidence.join('：'), rules: RULES }; };
-    var scope = (inds ? '限「' + inds + '」' : '不限產業') + '，' + (regs ? '限「' + regs + '」' : '不限地區'), mine = '這家企業是「' + (pf.industry ? I(pf.industry) : '產業未填') + '」，位於「' + (pf.region ? G(pf.region) : '地區未填') + '」';
+    var scope = (inds ? '只適用「' + inds + '」產業' : '不限產業') + '，' + (regs ? '地區是「' + regs + '」' : '不限地區'), mine = '這家企業是「' + (pf.industry ? I(pf.industry) : '產業未填') + '」，位於「' + (pf.region ? G(pf.region) : '地區未填') + '」';
     steps.push(['適用範圍', '公告' + scope + '；' + mine]);
     if (app[0] === 'NOT_APPLICABLE') return out('NOT_APPLICABLE', '公告' + scope + '。' + mine + '，不在範圍內');
     if (app[0] === 'UNKNOWN') { miss.push(!pf.industry ? '企業的產業' : '企業的地區'); return out('INSUFFICIENT', app[1]); }
