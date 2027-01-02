@@ -101,6 +101,6 @@ var EKO_PROC = (function () {
     });
     return out;
   }
-  return { m2Level: m2Level, ELEM: ELEM, DEMANDS: DEMANDS, TYPES: TYPES, EVID: EVID, key: key, classify: classify, applies: applies, process: process, dirOf: dirOf };
+  return { m2Level: m2Level, ACT: ACT, ELEM: ELEM, DEMANDS: DEMANDS, TYPES: TYPES, EVID: EVID, key: key, classify: classify, applies: applies, process: process, dirOf: dirOf };
 })();
 if (typeof module !== 'undefined') module.exports = EKO_PROC;

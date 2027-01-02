@@ -3,7 +3,7 @@
 # 用法：scripts/build-case-worker.sh <commit> <輸出資料夾>；WRANGLER 可指定 wrangler 路徑
 set -euo pipefail
 SHA=$(git rev-parse "$1^{commit}"); OUT=$(realpath -m "$2"); T=$(mktemp -d); mkdir -p "$OUT"
-git archive "$SHA" backend/case-api data case-core.js feedback-core.js | tar -x -C "$T"
+git archive "$SHA" backend/case-api data case-core.js feedback-core.js scripts/eko-proc.cjs scripts/signal-judge.cjs | tar -x -C "$T"
 cat > "$T/backend/case-api/src/release.mjs" <<JS
 import app from './worker.mjs';
 const V = JSON.stringify({ service: 'eko-case-api', commit: '$SHA', status: 'TEST-ONLY' });
