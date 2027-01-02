@@ -27,13 +27,16 @@ var SIGNAL_JUDGE = (function () {
   var V = { APPLICABLE: '適用', NOT_APPLICABLE: '不適用', INSUFFICIENT: '證據不足' };
   var el = function (c) { return c + ' ' + P.ELEM[c]; }, uniq = function (a) { return a.filter(function (x, i) { return x && a.indexOf(x) === i; }); };
 
+  var inq = function (s) { return String(s || '—').replace(/「/g, '『').replace(/」/g, '』'); };   // 外面已有「」時，內層改用『』
   // 判斷：適用／不適用／證據不足。每一步都留下依據；不適用與證據不足都不重評、不發警報。
-  function judge(ev, intake, label) {
+  function judge(ev, intake, lab) {   // lab：{ ind: 產業代碼→名稱, reg: 地區代碼→名稱 }
     var pf = intake.profile || {}, g = intake.goals || {}, cl = P.classify(ev), d = cl.signal ? P.DEMANDS[cl.signal] : null, steps = [], miss = [];
-    var firm = { industry: pf.industry, industry_label: label || pf.industry, region: pf.region, big_customer: pf.bigCust === 'yes' }, app = P.applies(ev, firm);
+    var I = function (c) { return (lab && lab.ind && lab.ind[c]) || c; }, G = function (c) { return (lab && lab.reg && lab.reg[c]) || c; }, sc = ev.scope || {}, inds = (sc.industries || []).map(I).join('、'), regs = (sc.regions || []).map(G).join('、');
+    var firm = { industry: pf.industry, industry_label: I(pf.industry), region: pf.region, big_customer: pf.bigCust === 'yes' }, app = P.applies(ev, firm);
     var out = function (v, why) { return { verdict: v, verdict_label: V[v], why: why, steps: steps, missing: uniq(miss), signal: cl.signal, signal_label: cl.signal_label, evidence: cl.evidence.join('：'), rules: RULES }; };
-    steps.push(['適用範圍', app[1]]);
-    if (app[0] === 'NOT_APPLICABLE') return out('NOT_APPLICABLE', app[1]);
+    var scope = (inds ? '限「' + inds + '」' : '不限產業') + '，' + (regs ? '限「' + regs + '」' : '不限地區'), mine = '這家企業是「' + (pf.industry ? I(pf.industry) : '產業未填') + '」，位於「' + (pf.region ? G(pf.region) : '地區未填') + '」';
+    steps.push(['適用範圍', '公告' + scope + '；' + mine]);
+    if (app[0] === 'NOT_APPLICABLE') return out('NOT_APPLICABLE', '公告' + scope + '。' + mine + '，不在範圍內');
     if (app[0] === 'UNKNOWN') { miss.push(!pf.industry ? '企業的產業' : '企業的地區'); return out('INSUFFICIENT', app[1]); }
     if (!d) { miss.push('這則訊號屬於哪一類市場變化'); steps.push(['市場變化', cl.signal_label]); return out('INSUFFICIENT', '無法判定這則訊號會影響哪個商模元素'); }
     steps.push(['市場變化', cl.signal_label + ' → ' + d.direct.map(el).join('、') + '（直接）、' + d.partial.map(el).join('、') + '（可能）']);
@@ -48,7 +51,7 @@ var SIGNAL_JUDGE = (function () {
     var cond = [].concat(ev.conditions || []); if (cond.length) { miss = miss.concat(cond); steps.push(['企業條件', '個案資料沒有：' + cond.join('、')]); return out('INSUFFICIENT', '要先確認企業是否符合公告的條件，目前個案裡沒有這些資料'); }
     var lv = P.m2Level(ev, cl, app); steps.push(['來源證據', cl.evidence.join('：')]);
     if (lv[0] !== 'TRIGGER_M1') { miss.push(ev.event_type === 'customer_procurement' ? '客戶本身的書面文件' : '主管機關文件，或第二個獨立來源'); return out('INSUFFICIENT', '來源證據還不夠，先不重評（' + cl.evidence[1] + '）'); }
-    var o = out('APPLICABLE', app[1] + '，而且碰到企業追蹤的' + (hitD.length ? '「' + t.name + '」方向（' + hitD.map(el).join('、') + '）' : '競爭優勢來源「' + SCA[hitS[0]] + '」')); o.hit = { direct: hitD, partial: hitP, sca: hitS }; return o;
+    var o = out('APPLICABLE', (inds || regs ? '公告' + scope + '，這家企業符合' : '公告不限產業與地區') + '。它也碰到企業正在追蹤的' + (hitD.length ? '「' + t.name + '」方向，影響的是「' + hitD.map(function (e) { return P.ELEM[e]; }).join('、') + '」' : '競爭優勢來源「' + SCA[hitS[0]] + '」')); o.hit = { direct: hitD, partial: hitP, sca: hitS }; return o;
   }
 
   // 適用時送進引擎的輸入：同一類市場變化已存在就合併，不覆蓋企業原本填的內容；結構性判準維持空白（Howard 2026-12-29）
@@ -92,7 +95,7 @@ var SIGNAL_JUDGE = (function () {
     var weak = /測試|補充資料|排不出/.test(after.direction || '');
     return { rules: RULES, what: ev.summary, why: j.why,
       q1: { elements: d.direct.map(el), maybe: d.partial.map(el), mechanism: MECH[j.signal], metric: ipn, sca: j.hit.sca.map(function (s) { return SCA[s]; }), research: t ? (ok ? '論文（' + sm[1] + '）支持「' + t.name + '」與「' + ipn + '」有關，這是群體關係，不代表這家企業一定會發生' : '論文（' + sm[1] + '）沒有支持「' + t.name + '」與「' + ipn + '」的關係，這個影響只是推論') : '企業沒有選定單一方向，不引用研究關係' },
-      q2: { change: ch, strategy: ch ? '調整：從「' + before.direction + '」改為「' + after.direction + '」' : weak ? '原策略先維持不變' : '維持「' + before.direction + '」', note: (diff && diff.conclusion ? 'EKO 引擎：' + diff.conclusion + '。' : '') + (weak ? '引擎還缺資料，排不出方案順序，目前結論是「' + after.direction + '」。' : ''), changes: (diff && diff.changes) || [], next: first(ev, j, intake) },
+      q2: { change: ch, strategy: ch ? '調整：從「' + inq(before.direction) + '」改為「' + inq(after.direction) + '」' : weak ? '原策略先維持不變' : '維持「' + inq(before.direction) + '」', note: (diff && diff.conclusion ? 'EKO 引擎：' + diff.conclusion + '。' : '') + (weak ? '引擎還缺資料，排不出方案順序，目前結論是「' + inq(after.direction) + '」。' : ''), changes: (diff && diff.changes) || [], next: first(ev, j, intake) },
       q3: carbon(ev, intake, resp), engine_gaps: uniq(gaps), merged: built.note,
       limits: uniq(['影響機制與下一步是草案規則，還沒有由 Howard 審核', '個案資料來自企業自填，文件未經 EKO 查證', ev.note || '', (B.exploratory ? 'EKO 引擎把永續與能源部分標為探索性，不能當作投資建議' : '')]) };
   }

@@ -85,7 +85,7 @@ async function signalEval(id, dir, st, rf, Q, log) {
   if (done || st.processed[k]) { const d = done || st.signals.find((x) => x.key === k) || {}; end('duplicate', done ? '同一訊號已重評過（' + done.at + '），不重複重評、不重複警報' : '同一訊號版本已判斷過，不重複處理'); log('signal', k + '：' + st.requests[rf].note, d.key || k); return; }
   const rev = Number(Q.answers_rev), B = st.baselines[rev];
   if (!B || B.status !== 'ok') { const no = !B ? false : B.status === 'rejected'; if (!R0 || R0.status !== (no ? 'rejected' : 'waiting_baseline')) end(no ? 'rejected' : 'waiting_baseline', no ? '第 ' + rev + ' 版基準無法產生，訊號無法判斷' : '等待第 ' + rev + ' 版基準報告'); return; }
-  const A = rd(path.join(dir, 'answers', 'r' + rev + '.json')), pf = A.intake.profile || {}, j = SJ.judge(ev, A.intake, LBL[pf.industry]);
+  const A = rd(path.join(dir, 'answers', 'r' + rev + '.json')), pf = A.intake.profile || {}, j = SJ.judge(ev, A.intake, { ind: LBL, reg: Object.fromEntries((CODES.REGIONS || []).map(([a, b]) => [a, b])) });
   const bref = { rev, at: B.at, submitted_at: B.submitted_at, response_sha256: B.engine.response_sha256, answers_sha256: B.answers_sha256, label: B.label };
   const evd = { key: k, title: ev.title, summary: ev.summary, source: ev.source, evidence_status: ev.evidence_status, evidence: j.evidence, published_at: ev.published_at, effective_at: ev.effective_at, scope: ev.scope, conditions: ev.conditions || [], carbon: ev.carbon || null, review: ev.review, hits: ev.hits || [], content_sha256: ev.content_sha256, note: ev.note || '' };
   const rec = Object.assign({ key: k, signal_id: sid, version: Number(ev.version), at: now(), baseline_ref: bref, event: evd, request: rf, alert_id: null }, j);

@@ -3,9 +3,9 @@ const J = require('../scripts/signal-judge.cjs'), P = require('../scripts/eko-pr
 const ck = (t, c, x) => { n++; if (!c) bad++; console.log((c ? '  通過 ' : '  失敗 ') + t + (c || x === undefined ? '' : '：' + JSON.stringify(x))); };
 const firm = (id, f) => { const it = JSON.parse(JSON.stringify(FX.firms.find((x) => x.id === id).engine_request.intake)); if (f) f(it); return it; };
 const ev = (o) => Object.assign({ id: 'SG-0123456789ABCDEF', version: 1, title: '公告（虛構）', summary: '摘要', source: { name: '測試', url: 'https://x.test/a' }, published_at: '2027-01-01', effective_at: '2028-01-01', event_type: 'policy', event_subtype: null, scope: { industries: ['subassembly'], regions: ['TW'] }, evidence_status: 'verified_document', conditions: [], carbon: { related: 'yes', challenge: 'SC2', reqs: ['data', 'renewable'], offset: 'unspecified', hard: 'yes' } }, o);
-const B = firm('BEICHEN', (i) => { delete i.signals.relationship; delete i.sustain.challenges.SC2; }), K = firm('KANGHE'), v = (e, i) => J.judge(e, i, '測試產業');
+const B = firm('BEICHEN', (i) => { delete i.signals.relationship; delete i.sustain.challenges.SC2; }), K = firm('KANGHE'), v = (e, i) => J.judge(e, i, { ind: { subassembly: '次組件', pharma: '製藥與生技' }, reg: { TW: '台灣' } });
 let r = v(ev(), B); ck('北辰：適用，直接碰到 NCR14，對應客戶關係', r.verdict === 'APPLICABLE' && r.hit.direct[0] === 'NCR14' && r.hit.sca[0] === 'relationship', r);
-r = v(ev(), K); ck('康和：產業不在範圍 → 不適用', r.verdict === 'NOT_APPLICABLE', r);
+r = v(ev(), K); ck('康和：產業不在範圍 → 不適用，理由用名稱不用代碼', r.verdict === 'NOT_APPLICABLE' && /製藥與生技/.test(r.why) && !/pharma|subassembly/.test(r.why), r);
 r = v(ev({ scope: { industries: [], regions: [] } }), K); ck('不限產業時，康和沒有追蹤這個方向 → 不適用，理由是方向', r.verdict === 'NOT_APPLICABLE' && /沒有碰到企業追蹤的/.test(r.why), r);
 r = v(ev({ evidence_status: 'single_or_rumor' }), B); ck('單一來源 → 證據不足，列出要補的文件', r.verdict === 'INSUFFICIENT' && r.missing.length === 1, r);
 r = v(ev({ event_type: 'customer_procurement', event_subtype: 'esg_requirement', evidence_status: 'multiple_secondary' }), B); ck('客戶採購變化沒有客戶本身文件 → 證據不足（沿用 M2）', r.verdict === 'INSUFFICIENT' && r.missing[0] === '客戶本身的書面文件', r);
