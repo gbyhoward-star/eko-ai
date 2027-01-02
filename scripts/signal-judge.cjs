@@ -1,9 +1,9 @@
 // 市場訊號 → 個案影響判斷（背景程序與 Worker 共用；TEST-ONLY）
 // 沿用 eko-proc.cjs 的商模元素、情境需求對照、適用三態與 M2 判斷；這裡只加「與企業追蹤的商模方向、創新目標是否有交集」以及三問的整理。
-// 依據狀態：BM_TYPES、DEMANDS、IP_SUPPORT 取自試用頁 data.js（論文或 v1.2 附錄 B）；SCA_OF、MECH、STEP 是草案，未經 Howard 決定，輸出會標「草案規則」。
+// 依據狀態：BM_TYPES、DEMANDS、IP_SUPPORT 取自試用頁 data.js（論文或 v1.2 附錄 B）；SCA_OF、MECH、REL 與 first() 是草案，未經 Howard 決定，輸出會標「草案規則」。
 var P = require('./eko-proc.cjs');
 var SIGNAL_JUDGE = (function () {
-  var RULES = 'signal-judge/0.1（草案）';
+  var RULES = 'signal-judge/0.2（草案）';
   var BM = { NMPBM: { name: '新市場滲透', el: ['CHA13', 'REV15', 'PAR9', 'PRO10', 'MAR12'] }, CRBM: { name: '成本重組', el: ['COS16', 'NCR14', 'TEC8'] }, NPDBM: { name: '新產品開發', el: ['OFF11', 'CAP7'] } };
   var IP = { feature: '新產品特性', market: '新產品市場', sales: '新產品銷售' };
   var SUP = { NMPBM: { feature: ['TW', 'ALL'], market: ['TW', 'ALL'], sales: [] }, CRBM: { feature: ['TW', 'ALL'], market: ['TW', 'ALL'], sales: ['TW', 'ALL'] }, NPDBM: { feature: ['TW', 'ALL'], market: ['TW', 'ALL'], sales: [] } };   // 論文 Table 8.54 H4
@@ -24,6 +24,7 @@ var SIGNAL_JUDGE = (function () {
   var SC = { SC1: '能源或碳相關成本上升', SC2: '客戶或供應鏈提出永續要求', SC3: '法規或市場進入的要求' };
   var REQ = { data: '提供可查證的排放或產品碳足跡資料', renewable: '使用一定比例的再生電力', reduction: '實際減少排放', net: '達成淨零或碳中和' };
   var OFF = { reduction_only: '不接受用碳權抵換', allowed: '明文允許用碳權抵換', unspecified: '沒有說明能不能用碳權抵換' };
+  var STATUS = { final: '已正式公布', provisional: '暫定政治協議', proposal: '提案或預告', report: '媒體報導', unknown: '沒有說明' }, TENT = ['provisional', 'proposal', 'report'];   // 公告狀態：由管理員依原文標示
   var V = { APPLICABLE: '適用', NOT_APPLICABLE: '不適用', INSUFFICIENT: '證據不足' };
   var el = function (c) { return c + ' ' + P.ELEM[c]; }, uniq = function (a) { return a.filter(function (x, i) { return x && a.indexOf(x) === i; }); };
 
@@ -35,6 +36,7 @@ var SIGNAL_JUDGE = (function () {
     var firm = { industry: pf.industry, industry_label: I(pf.industry), region: pf.region, big_customer: pf.bigCust === 'yes' }, app = P.applies(ev, firm);
     var out = function (v, why) { return { verdict: v, verdict_label: V[v], why: why, steps: steps, missing: uniq(miss), signal: cl.signal, signal_label: cl.signal_label, evidence: cl.evidence.join('：'), rules: RULES }; };
     var scope = (inds ? '只適用「' + inds + '」產業' : '不限產業') + '，' + (regs ? '地區是「' + regs + '」' : '不限地區'), mine = '這家企業是「' + (pf.industry ? I(pf.industry) : '產業未填') + '」，位於「' + (pf.region ? G(pf.region) : '地區未填') + '」';
+    if (ev.status && STATUS[ev.status]) steps.push(['公告狀態', STATUS[ev.status] + (TENT.indexOf(ev.status) >= 0 ? '，內容還可能改變' : '')]);
     steps.push(['適用範圍', '公告' + scope + '；' + mine]);
     if (app[0] === 'NOT_APPLICABLE') return out('NOT_APPLICABLE', '公告' + scope + '。' + mine + '，不在範圍內');
     if (app[0] === 'UNKNOWN') { miss.push(!pf.industry ? '企業的產業' : '企業的地區'); return out('INSUFFICIENT', app[1]); }
@@ -77,28 +79,49 @@ var SIGNAL_JUDGE = (function () {
     out.text = c.offset === 'reduction_only' ? '公告不接受碳信用抵換，所以碳信用對這項要求沒有配置價值；其他資源還缺 ' + n + ' 項資料。' : '目前還不能判斷有沒有配置價值，缺 ' + n + ' 項資料。'; return out;
   }
 
-  // 企業現在先做的一件事（草案）
+  // 企業現在先做的一件事（草案）：寫成可以交付的工作。who／what／then 供舊版面板與通知使用，其餘欄位給警報卡
   function first(ev, j, intake) {
-    var c = ev.carbon || {}, I = (intake.sustain || {}).items || {}, on = function (k) { return I[k] && I[k].on && I[k].status === 'existing'; }, rq = c.related === 'yes' ? c.reqs || [] : [];
-    if (rq.indexOf('renewable') >= 0 && !on('F1') && !on('F6')) return { who: '永續或採購負責人', what: '向公告機關或主要客戶確認再生電力的比例、期限與接受的證明，再用最近 12 個月用電量算出缺口', then: '知道缺口後，才比較自發電、購電合約與憑證' };
-    if (rq.indexOf('data') >= 0) return on('F8') ? { who: '永續或品保負責人', what: '核對現有盤查資料是否涵蓋公告要求的產品、年度與查證方式', then: '有缺口時，再決定補做產品碳足跡或查證' } : { who: '永續或品保負責人', what: '列出公告要求的產品與資料項目，指定一項主力產品先做盤查', then: '完成後再決定是否擴大到其他產品' };
-    var a = (P.ACT[j.signal] || [{ who: '負責策略的主管', what: '確認這項變化對主力產品的影響', then: '確認後再決定' }])[0]; return { who: a.who, what: a.what, then: a.then };
+    var c = ev.carbon || {}, rq = c.related === 'yes' ? c.reqs || [] : [], pw = rq.indexOf('renewable') >= 0, em = rq.some(function (r) { return r !== 'renewable'; });
+    if (!rq.length) { var a = (P.ACT[j.signal] || [{ who: '負責策略的主管', what: '確認這項變化對主力產品的影響', then: '確認後再決定' }])[0]; return { who: a.who, what: a.what, then: a.then }; }
+    return { who: '永續或採購負責人', what: '交出一份「受影響清單與缺口估算表」：先列出受影響的客戶、產品、交付期限與客戶接受的證明，再用最近 12 個月的' + (pw ? '用電' : '') + (pw && em ? '與' : '') + (em ? '排放' : '') + '資料估算缺口', then: pw ? '缺口算得出來後，才比較自發電、購電合約或憑證是否適合' : '缺口算得出來後，才決定要補資料還是投入減排',
+      deliverable: '受影響清單與缺口估算表', columns: ['客戶', '產品', '既有訂單或新產品案', '交付期限', '客戶接受的證明'],
+      steps: [{ title: '列清單', text: '每個客戶、每項產品各一列，填上表的五個欄位。還沒問到的寫「待客戶回覆」，不要先填推測值。' }].concat(
+        pw ? [{ title: '算用電缺口', text: '缺口度數＝受影響產品最近 12 個月用電量 × 客戶要求的比例，減去已能證明的再生電力。公告沒有寫比例，客戶也還沒回覆時，先填用電量，缺口標「待比例」。' }] : [],
+        em ? [{ title: '列排放資料缺口', text: '對照現有盤查，逐項產品標出：有沒有最近 12 個月的排放資料、有沒有產品碳足跡、是否經過查證。' }] : []),
+      done: '每一列都有客戶書面回覆' + (pw ? '，而且用電缺口有度數' : '') + (em ? (pw ? '、' : '，而且') + '缺少的排放資料有負責人和完成日' : '') };
   }
 
-  // 組出警報內容：三問的答案全部標明哪些來自引擎、哪些是草案規則
-  function alertOf(ev, j, intake, built, before, after, diff, resp) {
-    var pf = intake.profile || {}, g = intake.goals || {}, d = P.DEMANDS[j.signal], t = BM[pf.focus], ipn = IP[g.ipPrimary], sm = pf.region === 'TW' ? ['TW', '台灣樣本'] : ['ALL', '全樣本'], ok = t && (SUP[pf.focus][g.ipPrimary] || []).indexOf(sm[0]) >= 0;
-    var ch = !!(diff && diff.changed) || !!(before.direction && after.direction && before.direction !== after.direction), gaps = [].concat(after.needs || []), B = (resp.report || {}).bridge || {};
-    (B.challenges || []).forEach(function (c) { if (/缺口/.test(c.status || '') && String(c.quote || '').indexOf(ev.id) >= 0) gaps.push(c.reqLabel + '：企業目前沒有已查證的資源可以滿足（' + c.status + '）'); });
-    if ((B.candidates || []).some(function (c) { return /無法判斷/.test(c.capital || ''); })) gaps.push('可用資金與各方案的資本支出');
-    if (!(intake.power || {}).kwh && (ev.carbon || {}).related === 'yes') gaps.push('最近 12 個月用電量');
-    var weak = /測試|補充資料|排不出/.test(after.direction || '');
-    return { rules: RULES, what: ev.summary, why: j.why,
-      q1: { elements: d.direct.map(el), maybe: d.partial.map(el), mechanism: MECH[j.signal], metric: ipn, sca: j.hit.sca.map(function (s) { return SCA[s]; }), research: t ? (ok ? '論文（' + sm[1] + '）支持「' + t.name + '」與「' + ipn + '」有關，這是群體關係，不代表這家企業一定會發生' : '論文（' + sm[1] + '）沒有支持「' + t.name + '」與「' + ipn + '」的關係，這個影響只是推論') : '企業沒有選定單一方向，不引用研究關係' },
-      q2: { change: ch, strategy: ch ? '調整：從「' + inq(before.direction) + '」改為「' + inq(after.direction) + '」' : weak ? '原策略先維持不變' : '維持「' + inq(before.direction) + '」', note: (diff && diff.conclusion ? 'EKO 引擎：' + diff.conclusion + '。' : '') + (weak ? '引擎還缺資料，排不出方案順序，目前結論是「' + inq(after.direction) + '」。' : ''), changes: ((diff && diff.changes) || []).map(function (s) { return s.replace(/（(外部要求|BMI 方向).*$/, ''); }), next: first(ev, j, intake) },
-      q3: carbon(ev, intake, resp), engine_gaps: uniq(gaps), merged: built.note,
-      limits: uniq(['影響機制與下一步是草案規則，還沒有由 Howard 審核', '個案資料來自企業自填，文件未經 EKO 查證', ev.note || '', (B.exploratory ? 'EKO 引擎把永續與能源部分標為探索性，不能當作投資建議' : '')]) };
+  // 既有訂單與新產品案分開判斷（草案）。每條依據都標出處；沒有資料就寫資料不足，不推定有或沒有影響
+  var REL = {
+    orders: { gate: '已接單的產品也可能要附證明，才能交付', pend: ['哪些既有訂單在這個日期以後交付，屬於哪個客戶和產品', '訂單或合約有沒有寫入這項要求', '交不出證明時，客戶會退貨、延後還是允許補件'] },
+    newp: { gate: '客戶可能在選供應商時就要看證明，時間會早於交付日', pend: ['進行中和規劃中的新產品案，以及各案的客戶、送審日和交付日', '客戶在哪個階段審核供應資格，接受哪些文件', '新產品還沒量產時，客戶接受估算值還是只收查證後的資料'] }
+  };
+  function paths(ev, j, intake, resp, at) {
+    var g = intake.goals || {}, t = BM[(intake.profile || {}).focus], d = P.DEMANDS[j.signal], rel = j.signal === 'relationship', I = (intake.sustain || {}).items || {}, rq = (ev.carbon || {}).related === 'yes' ? ev.carbon.reqs || [] : [], B = (resp.report || {}).bridge || {}, when = ev.effective_at;
+    var eng = (B.challenges || []).filter(function (c) { return String(c.quote || '').indexOf(ev.id) >= 0; }).map(function (c) { return c.reqLabel + '：' + c.status; }), engB = { src: 'EKO 引擎', text: (eng.length ? eng.join('；') + '。' : '') + '引擎只判斷到企業層級，沒有逐筆訂單或逐案的結果' };
+    var own = rq.indexOf('data') >= 0 ? [{ src: '個案資料', text: I.F8 && I.F8.on && I.F8.status === 'existing' ? '企業自填已有排放盤查或查證，但沒有說明涵蓋哪些產品' : '企業沒有填現有的排放盤查' }] : []; if (rq.indexOf('renewable') >= 0) own.push({ src: '個案資料', text: (I.F1 && I.F1.on ? '自有或簽約發電' + (I.F1.status === 'existing' ? '已在運作' : '還在規劃') : '沒有填自有或簽約發電') + '；' + (I.F6 && I.F6.on ? '已填再生能源憑證' : '沒有填再生能源憑證') });
+    var ann = { src: '公告', text: when ? '生效日或期限是 ' + when : '公告沒有寫生效日或期限' }, mon = Number(g.horizon) || 0, cross = false; if (mon && when) { var e = new Date(at); e.setMonth(e.getMonth() + mon); cross = e >= new Date(when); }
+    var goal = { src: '個案資料', text: '最優先的創新目標是「' + IP[g.ipPrimary] + '」' + (g.target ? '，目標是「' + g.target + '」' : '') + (mon ? '，期限 ' + mon + ' 個月' + (cross ? '，會跨過公告的日期' : '') : '') };
+    var rule = function (k) { return { src: '草案規則', text: rel ? REL[k].gate : MECH[j.signal] }; }, map = { src: '對照表', text: '「' + d.name + '」直接對應 ' + d.direct.map(el).join('、') + '，可能對應 ' + d.partial.map(el).join('、') + '（v1.2 附錄 B，暫行）' };
+    return [
+      { id: 'orders', title: '既有訂單是否受影響', status: '資料不足', answer: '還不能確認。' + (when ? when + ' 以後交付的訂單要先查。' : '要先查交付中的訂單。'), elements: d.direct.map(function (x) { return { name: el(x), level: '直接對應' }; }).concat(d.partial.map(function (x) { return { name: el(x), level: '可能，依據不足' }; })), basis: [ann].concat(own, [engB, map, rule('orders')]),
+        pending: (rel ? REL.orders.pend : ['哪些既有訂單會碰到這項變化，屬於哪個客戶和產品']).concat(rq.indexOf('data') >= 0 ? ['現有盤查有沒有涵蓋這些產品，是否經過查證'] : []) },
+      { id: 'new_product', title: rel ? '新產品案是否仍有供應資格' : '新產品案是否受影響', status: '資料不足', answer: rel ? '還不能確認。個案裡沒有新產品案清單，也沒有客戶的審核條件。' : '還不能確認。個案裡沒有新產品案清單。', elements: d.direct.map(function (x) { return { name: el(x), level: '直接對應' }; }).concat(rel ? [{ name: el('OFF11'), level: '草案推論，對照表沒有這一條' }] : []), basis: [goal, engB, rule('newp')].concat(t ? [{ src: '論文', text: research(intake) }] : []),
+        pending: rel ? REL.newp.pend : ['進行中和規劃中的新產品案，以及各案的客戶和交付日'] }
+    ];
   }
-  return { RULES: RULES, V: V, SC: SC, REQ: REQ, OFF: OFF, judge: judge, buildIntake: buildIntake, alertOf: alertOf, carbon: carbon };
+  function research(intake) { var pf = intake.profile || {}, ip = (intake.goals || {}).ipPrimary, t = BM[pf.focus], sm = pf.region === 'TW' ? ['TW', '台灣樣本'] : ['ALL', '全樣本'], ok = (SUP[pf.focus][ip] || []).indexOf(sm[0]) >= 0;
+    return sm[1] + (ok ? '支持' : '沒有支持') + '「' + t.name + '」與「' + IP[ip] + '」有關' + (ok ? '。這是群體關係，不代表這家企業一定會發生' : '，這個影響只是推論'); }
+
+  // 組出警報內容。引擎結論（engine）與草案規則（paths、next）分開放，不互相改寫
+  function alertOf(ev, j, intake, built, before, after, diff, resp, at) {
+    var g = intake.goals || {}, d = P.DEMANDS[j.signal], ch = !!(diff && diff.changed) || !!(before.direction && after.direction && before.direction !== after.direction), need = [], B = (resp.report || {}).bridge || {};
+    if ((B.candidates || []).some(function (c) { return /無法判斷/.test(c.capital || ''); })) need.push('可用資金與各方案的資本支出');
+    return { rules: RULES, what: ev.summary, why: j.why, status: ev.status && ev.status !== 'unknown' ? STATUS[ev.status] : '', next: first(ev, j, intake), paths: paths(ev, j, intake, resp, at || new Date().toISOString()), metric: IP[g.ipPrimary], elements: d.direct.map(el), maybe: d.partial.map(el),
+      engine: { before: before.direction, after: after.direction, changed: ch, conclusion: (diff && diff.conclusion) || '', basis: after.basis || [], reasons: (diff && diff.reasons) || [], changes: ((diff && diff.changes) || []).map(function (s) { return s.replace(/（(外部要求|BMI 方向).*$/, ''); }), needs: uniq([].concat(after.needs || [], need)) },
+      carbon: carbon(ev, intake, resp), merged: built.note,
+      limits: uniq([TENT.indexOf(ev.status) >= 0 ? '公告狀態是「' + STATUS[ev.status] + '」，內容還可能改變' : '', '標「草案規則」的內容還沒有由 Howard 審核', '個案資料由企業自填，文件未經 EKO 查證', ev.note || '', (B.exploratory ? 'EKO 引擎把永續與能源部分標為探索性，不能當作投資建議' : '')]) };
+  }
+  return { RULES: RULES, V: V, SC: SC, REQ: REQ, OFF: OFF, STATUS: STATUS, judge: judge, buildIntake: buildIntake, alertOf: alertOf, carbon: carbon };
 })();
 if (typeof module !== 'undefined') module.exports = SIGNAL_JUDGE;

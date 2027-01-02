@@ -87,7 +87,7 @@ async function signalEval(id, dir, st, rf, Q, log) {
   if (!B || B.status !== 'ok') { const no = !B ? false : B.status === 'rejected'; if (!R0 || R0.status !== (no ? 'rejected' : 'waiting_baseline')) end(no ? 'rejected' : 'waiting_baseline', no ? '第 ' + rev + ' 版基準無法產生，訊號無法判斷' : '等待第 ' + rev + ' 版基準報告'); return; }
   const A = rd(path.join(dir, 'answers', 'r' + rev + '.json')), pf = A.intake.profile || {}, j = SJ.judge(ev, A.intake, { ind: LBL, reg: Object.fromEntries((CODES.REGIONS || []).map(([a, b]) => [a, b])) });
   const bref = { rev, at: B.at, submitted_at: B.submitted_at, response_sha256: B.engine.response_sha256, answers_sha256: B.answers_sha256, label: B.label };
-  const evd = { key: k, title: ev.title, summary: ev.summary, source: ev.source, evidence_status: ev.evidence_status, evidence: j.evidence, published_at: ev.published_at, effective_at: ev.effective_at, scope: ev.scope, conditions: ev.conditions || [], carbon: ev.carbon || null, review: ev.review, hits: ev.hits || [], content_sha256: ev.content_sha256, note: ev.note || '' };
+  const evd = { key: k, title: ev.title, summary: ev.summary, source: ev.source, evidence_status: ev.evidence_status, evidence: j.evidence, published_at: ev.published_at, effective_at: ev.effective_at, status: ev.status || 'unknown', status_label: SJ.STATUS[ev.status] || '', scope: ev.scope, conditions: ev.conditions || [], carbon: ev.carbon || null, review: ev.review, hits: ev.hits || [], content_sha256: ev.content_sha256, note: ev.note || '' };
   const rec = Object.assign({ key: k, signal_id: sid, version: Number(ev.version), at: now(), baseline_ref: bref, event: evd, request: rf, alert_id: null }, j);
   const close = () => { st.signals = st.signals.filter((x) => x.key !== k).concat([rec]); st.processed[k] = { at: now(), level: j.verdict, baseline_rev: rev, request: rf }; delete st.pending[k]; };
   if (j.verdict !== 'APPLICABLE') { close(); end('done', j.verdict_label + '：' + j.why, { level: j.verdict }); return log('signal', k + '：' + j.verdict_label + '（' + j.why + '）；不重評、不發警報', k); }
@@ -98,16 +98,16 @@ async function signalEval(id, dir, st, rf, Q, log) {
     if (e.transient && p.tries < MAX_TRIES) { end('retry', '引擎暫時錯誤，下一輪重試（' + e.message + '）'); return log('retry', k + '：' + e.message + '，保留待重評', k); }
     rec.verdict = 'ENGINE_FAILED'; rec.verdict_label = '適用，但引擎無法重評'; rec.why += '；引擎無法重評：' + e.message; rec.missing = ['EKO 引擎的重評結果']; close(); end('rejected', rec.verdict_label + '：' + e.message); return log('signal', k + '：' + st.requests[rf].note + '，不發警報', k);
   }
-  const after = summ(a.j), diff = K.diffOf(a.j), nid = id + '__' + k, name = pf.name || id, al = SJ.alertOf(ev, j, A.intake, b, B.summary, after, diff, a.j);
+  const after = summ(a.j), diff = K.diffOf(a.j), nid = id + '__' + k, name = pf.name || id, al = SJ.alertOf(ev, j, A.intake, b, B.summary, after, diff, a.j, a.meta.at), eng = '引擎結論：' + (al.engine.conclusion || '沒有回傳結論') + '（重評後方向「' + after.direction + '」）';
   wr(path.join(dir, 'reeval-' + k + '.json'), { case_id: id, event_key: k, baseline_rev: rev, at: a.meta.at, meta: a.meta, intake: b.intake, response: a.j });
   // 重評與警報沿用既有的同一份處理（process），再附上三問
   const firm = { id, name, industry: pf.industry, industry_label: LBL[pf.industry] || pf.industry, region: pf.region, big_customer: pf.bigCust === 'yes', baseline: { source: B.label, direction: B.summary.direction } };
   const o = P.process(ev, [firm], { [nid]: { before_dir: B.summary.direction, after_dir: after.direction, reasons: (diff && diff.reasons) || [], meta: { label: label(a.meta), ...a.meta } } }, st.notices.map((n) => n.id), now()), rv = o.reevals[0];
-  Object.assign(rv, { kind: 'signal', reason: j.why, changed: al.q2.change, baseline_ref: bref, before_detail: B.summary, after_detail: after, engine_diff: diff, engine: a.meta, engine_error: null, event: Object.assign({ signal: { key: j.signal } }, evd), signal_alert: al });
+  Object.assign(rv, { kind: 'signal', reason: j.why, changed: al.engine.changed, baseline_ref: bref, before_detail: B.summary, after_detail: after, engine_diff: diff, engine: a.meta, engine_error: null, event: Object.assign({ signal: { key: j.signal } }, evd), signal_alert: al });
   st.reevals = st.reevals.filter((x) => x.id !== nid).concat([rv]);
-  for (const n of o.notices) if (!st.notices.some((x) => x.id === n.id)) st.notices.push(Object.assign(n, { kind: 'signal', signal_id: sid, why: j.why, strategy: al.q2.strategy, actions: [al.q2.next], baseline_ref: bref, engine_diff: diff, engine_needs: after.needs, engine_actions: after.actions, by }));
+  for (const n of o.notices) if (!st.notices.some((x) => x.id === n.id)) st.notices.push(Object.assign(n, { kind: 'signal', signal_id: sid, why: j.why, strategy: eng, actions: [al.next], baseline_ref: bref, engine_diff: diff, engine_needs: after.needs, engine_actions: after.actions, by }));
   rec.alert_id = nid; rec.reeval_file = 'reeval-' + k + '.json'; close(); end('done', '適用：重評完成，已發一則站內警報', { level: 'APPLICABLE' });
-  log('signal', k + '：適用（' + j.why + '）；' + b.note.join('、') + '；重評完成，' + al.q2.strategy + '；已發站內警報', k);
+  log('signal', k + '：適用（' + j.why + '）；' + b.note.join('、') + '；重評完成，' + eng + '；已發站內警報', k);
 }
 
 const cases = ok(path.join(DATA, 'cases')) ? fs.readdirSync(path.join(DATA, 'cases')).filter((d) => /^EKO-C-[0-9A-Za-z-]+$/.test(d)) : [];

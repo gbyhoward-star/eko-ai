@@ -11,7 +11,7 @@ const bad = (msg, status = 400) => Object.assign(new Error(msg), { http: status 
 const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const IND = pairs(CODES.INDUSTRIES), REG = pairs(CODES.REGIONS), TYPES = Object.fromEntries(Object.entries(EP.TYPES).map(([k, v]) => [k, v.label])), SUB = { esg_requirement: '永續要求', subscription_pricing: '改採訂閱或服務化', price_down: '要求降價', new_spec: '新規格' };
 const YNU = { yes: '是', no: '否', unknown: '公告沒有說明' };
-export const OPTIONS = { types: TYPES, subtypes: SUB, industries: IND, regions: REG, evidence: Object.fromEntries(Object.entries(EP.EVID).map(([k, v]) => [k, v[0] + '：' + v[1]])), challenges: SJ.SC, reqs: SJ.REQ, offset: SJ.OFF, ynu: YNU, verdicts: SJ.V };
+export const OPTIONS = { types: TYPES, subtypes: SUB, industries: IND, regions: REG, evidence: Object.fromEntries(Object.entries(EP.EVID).map(([k, v]) => [k, v[0] + '：' + v[1]])), challenges: SJ.SC, reqs: SJ.REQ, offset: SJ.OFF, status: SJ.STATUS, ynu: YNU, verdicts: SJ.V };
 const lastRev = (ls) => Math.max(0, ...ls.map((f) => Number((/^r(\d+)\.json$/.exec(f.name) || [])[1] || 0)));
 
 // ---------- 目標測試個案：只有登記過的個案能收訊號 ----------
@@ -41,7 +41,7 @@ function pick(v, o, what) { const L = [...new Set([].concat(v || []).map((x) => 
 function classOf(b) {
   const one = (v, o, what) => { const k = str(v, 40); if (!o[k]) throw bad('請選擇' + what); return k; }, c = b.carbon || {}, type = one(b.event_type, TYPES, '事件類型'), related = one(c.related, YNU, '是否涉及碳資產');
   const eff = str(b.effective_at, 10); if (eff && (!/^\d{4}-\d{2}-\d{2}$/.test(eff) || isNaN(new Date(eff)))) throw bad('生效或期限日期格式不正確');
-  const r = { event_type: type, event_subtype: type === 'customer_procurement' ? one(b.event_subtype, SUB, '客戶採購的變化') : null, scope: { industries: pick(b.industries, IND, '適用產業'), regions: pick(b.regions, REG, '適用地區') }, evidence_status: one(b.evidence_status, EP.EVID, '來源證據'), effective_at: eff, conditions: [].concat(b.conditions || []).map((x) => str(x, 120)).filter(Boolean).slice(0, 8), note: str(b.note, 300) };
+  const r = { event_type: type, event_subtype: type === 'customer_procurement' ? one(b.event_subtype, SUB, '客戶採購的變化') : null, scope: { industries: pick(b.industries, IND, '適用產業'), regions: pick(b.regions, REG, '適用地區') }, evidence_status: one(b.evidence_status, EP.EVID, '來源證據'), status: one(b.status, SJ.STATUS, '公告狀態'), effective_at: eff, conditions: [].concat(b.conditions || []).map((x) => str(x, 120)).filter(Boolean).slice(0, 8), note: str(b.note, 300) };
   r.carbon = related === 'yes' ? { related, challenge: one(c.challenge, SJ.SC, '永續要求的類型'), reqs: pick(c.reqs, SJ.REQ, '要求內容'), offset: one(c.offset || 'unspecified', SJ.OFF, '能否用碳權抵換'), hard: one(c.hard || 'unknown', YNU, '是否為必要條件') } : { related };
   return r;
 }
