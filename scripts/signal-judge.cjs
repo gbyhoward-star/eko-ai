@@ -95,7 +95,7 @@ var SIGNAL_JUDGE = (function () {
     var weak = /測試|補充資料|排不出/.test(after.direction || '');
     return { rules: RULES, what: ev.summary, why: j.why,
       q1: { elements: d.direct.map(el), maybe: d.partial.map(el), mechanism: MECH[j.signal], metric: ipn, sca: j.hit.sca.map(function (s) { return SCA[s]; }), research: t ? (ok ? '論文（' + sm[1] + '）支持「' + t.name + '」與「' + ipn + '」有關，這是群體關係，不代表這家企業一定會發生' : '論文（' + sm[1] + '）沒有支持「' + t.name + '」與「' + ipn + '」的關係，這個影響只是推論') : '企業沒有選定單一方向，不引用研究關係' },
-      q2: { change: ch, strategy: ch ? '調整：從「' + inq(before.direction) + '」改為「' + inq(after.direction) + '」' : weak ? '原策略先維持不變' : '維持「' + inq(before.direction) + '」', note: (diff && diff.conclusion ? 'EKO 引擎：' + diff.conclusion + '。' : '') + (weak ? '引擎還缺資料，排不出方案順序，目前結論是「' + inq(after.direction) + '」。' : ''), changes: (diff && diff.changes) || [], next: first(ev, j, intake) },
+      q2: { change: ch, strategy: ch ? '調整：從「' + inq(before.direction) + '」改為「' + inq(after.direction) + '」' : weak ? '原策略先維持不變' : '維持「' + inq(before.direction) + '」', note: (diff && diff.conclusion ? 'EKO 引擎：' + diff.conclusion + '。' : '') + (weak ? '引擎還缺資料，排不出方案順序，目前結論是「' + inq(after.direction) + '」。' : ''), changes: ((diff && diff.changes) || []).map(function (s) { return s.replace(/（(外部要求|BMI 方向).*$/, ''); }), next: first(ev, j, intake) },
       q3: carbon(ev, intake, resp), engine_gaps: uniq(gaps), merged: built.note,
       limits: uniq(['影響機制與下一步是草案規則，還沒有由 Howard 審核', '個案資料來自企業自填，文件未經 EKO 查證', ev.note || '', (B.exploratory ? 'EKO 引擎把永續與能源部分標為探索性，不能當作投資建議' : '')]) };
   }
