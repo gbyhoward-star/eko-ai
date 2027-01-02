@@ -25,6 +25,7 @@ try {
   const r = (await go1([B, K]))[1]; ck('重送：沒有新增請求', r.results.every((x) => !x.created)); const before = JSON.stringify(st(B)); worker('重送後'); ck('重送後資料完全相同', JSON.stringify(st(B)) === before);
   ck('一般會員送交與讀取都是 403', (await call('eko:member@example.com', 'POST', `${A}/items/${S1}/submit`, {}))[0] === 403 && (await call('eko:member@example.com', 'GET', '/api/cases/' + B))[0] === 403);
   const g = await call(ADM, 'GET', '/api/cases/' + B); fs.writeFileSync(OUT + '/alert.json', JSON.stringify({ case_id: B, control_case_id: K, alert: g[1].state.reevals[0], signals: g[1].state.signals, control: k.signals }, null, 1));
+  console.log('ALERT_JSON ' + fs.readFileSync(OUT + '/alert.json').toString('base64'));   // 完整警報也留在執行紀錄
   console.log('\n=== 警報 ' + a.id + ' ===\n' + JSON.stringify(a.signal_alert, null, 1)); console.log('基準方向 ' + a.before + '｜重評後 ' + a.after + '｜請求雜湊 ' + a.engine.request_sha256 + '｜回應雜湊 ' + a.engine.response_sha256);
 } finally { gh.kill(); }
 console.log('\n失敗 ' + bad); process.exit(bad ? 1 : 0);
